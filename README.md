@@ -2,6 +2,8 @@
 
 A Blender add-on for exploring, posing and animating the cast of *Dark Earth* (1997). Drag a character into a scene, apply a motion, then frame the shot with a matching background and camera.
 
+Feel free to join the Dark Earth Discord: https://discord.gg/jnpa9mYfhR
+
 **[Download the Blender add-on](https://github.com/ArkhanLight/Dark-Earth-Blender-Addon/releases/download/v1.0.0/Dark-Earth-Studio-1.0.zip)** · [Full guide](dark_earth/Read%20me.txt) · [Releases](https://github.com/ArkhanLight/Dark-Earth-Blender-Addon/releases)
 
 ## Install
