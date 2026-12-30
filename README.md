@@ -4,7 +4,7 @@ A Blender add-on for exploring, posing and animating the cast of *Dark Earth* (1
 
 Feel free to join the Dark Earth Discord: https://discord.gg/jnpa9mYfhR
 
-**[Download Dark Earth Studio 1.0](https://github.com/ArkhanLight/Dark-Earth-Blender-Addon/releases/download/v1.0.0/Dark-Earth-Studio-1.0.zip)** · [Full guide](dark_earth/Read%20me.txt) · [Releases](https://github.com/ArkhanLight/Dark-Earth-Blender-Addon/releases)
+![Phedoria, Arkhan and Zed in Blender beside the Dark Earth character browser and Arkhan’s idle animation](docs/screenshots/character-browser.png)
 
 ## Install
 
@@ -17,6 +17,16 @@ You need **Blender 5.3** and a complete **English PC 1.1** installation of Dark 
 5. Keep Blender open while it creates your local library. You can continue working. When the thumbnails appear, drag one into the viewport.
 
 The game can stay closed. Setup runs locally with Blender's bundled Python and leaves your game files unchanged. Once built, the library works offline. To use another folder or rebuild, click **Settings** in the Asset browser header. Click **Assets** to go back without making changes.
+
+## Inside Blender
+
+Select a screenshot to see the controls at full size.
+
+| Play a creature’s animation | Pose the Builders’ guard |
+| :---: | :---: |
+| [![The palace hall creature with Guard 01 selected in the animation browser](docs/screenshots/creature-animation.png)](docs/screenshots/creature-animation.png) | [![The guard mid-gesture with a dialogue clip selected and IK controls for both arms and legs](docs/screenshots/guard-pose.png)](docs/screenshots/guard-pose.png) |
+| **Adjust fins, wings and tail** | **Frame a scene with the matching camera** |
+| [![The underwater creature with IK controls for the fins and wings and FK rings along the tail](docs/screenshots/underwater-rig.png)](docs/screenshots/underwater-rig.png) | [![Arkhan and Zed in the palace corridor with the room’s 22.12 mm camera and background thumbnails](docs/screenshots/palace-camera.png)](docs/screenshots/palace-camera.png) |
 
 ## Updating
 
