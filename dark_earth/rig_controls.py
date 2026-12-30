@@ -1,0 +1,274 @@
+# Dark Earth character controls. Run this text once for the optional sidebar.
+# The armatures, custom shapes and blend sliders work without this panel.
+bl_info = {"name":"Dark Earth Rig Controls", "version":(1,0,0), "blender":(5,3,0),
+           "category":"Animation", "location":"3D View > Sidebar > Rig Controls"}
+import bpy
+from mathutils import Vector, Quaternion
+from math import atan2, cos, sin
+def _controls(bones):
+    for name in ('Root','IK-FK'):
+        bone=bones.get(name)
+        if bone and any(k.startswith('IK ') for k in bone.keys()):return bone
+    return None
+
+def _limb(label):
+    side=label[-2:]
+    base=('UpperArm','Forearm','Hand','IK.Hand','Pole.Elbow') if 'Arm.' in label else ('Thigh','Shin','Foot','IK.Foot','Pole.Knee')
+    return tuple(n+side for n in base)
+
+def _sync(context,rig):
+    rig.update_tag()
+    context.view_layer.update()
+
+def _match(context,rig,label,to_ik):
+    """Match the visible pose, including the wrist or ankle orientation."""
+    bones=rig.pose.bones
+    top,mid,end,goal,pole=(bones[n] for n in _limb(label))
+    wing=bones.get('IK.Wing'+label[-2:]) if label.startswith('Leg.') else None
+    board=_controls(bones)
+    prop='IK '+label
+    saved=[b.matrix.copy() for b in (top,mid,end)]
+    if to_ik:
+        if wing:
+            # The wing target is offset from the old ankle at the visible tip.
+            wing.matrix=saved[2] @ goal.bone.matrix_local.inverted() @ wing.bone.matrix_local
+        else:goal.matrix=saved[2]
+        p,q,t=(m.translation for m in saved)
+        axis=(t-p).normalized()
+        # Reconstruct the pole plane from the upper bone's orientation,
+        # retaining the user's distance to the axis (including a straight limb).
+        bias=mid.constraints[prop].pole_angle
+        normal=saved[0].to_3x3()@Vector((cos(bias),0,sin(bias)))
+        perp=normal-axis*axis.dot(normal)
+        if perp.length>1.e-5:
+            m=pole.matrix.copy()
+            along=axis.dot(m.translation-p)
+            center=p+axis*along
+            radius=max(.06,(m.translation-center).length)
+            m.translation=center+perp.normalized()*radius
+            pole.matrix=m
+        _sync(context,rig)
+        board[prop]=1.
+        _sync(context,rig)
+        # The pole angle is defined in the rest pose. Correct the residual
+        # rotation around the limb, including FK poses with elbow twist.
+        for _ in range(3):
+            old_dir=saved[0].to_3x3()
+            new_dir=top.matrix.to_3x3()
+            basis=min((0,1,2),key=lambda j: abs(old_dir.col[j].dot(axis)))
+            first=old_dir.col[basis];last=new_dir.col[basis]
+            first=first-axis*first.dot(axis);last=last-axis*last.dot(axis)
+            angle=atan2(axis.dot(last.cross(first)),last.dot(first))
+            if abs(angle)<.00001:break
+            m=pole.matrix.copy()
+            m.translation=p+Quaternion(axis,angle)@(m.translation-p)
+            pole.matrix=m
+            _sync(context,rig)
+    else:
+        board[prop]=0.
+        _sync(context,rig)
+        for b,mat in zip((top,mid,end),saved):
+            b.matrix=mat
+            _sync(context,rig)
+    return (top,mid,end,wing or goal,pole)
+
+def _match_tail(context,rig,to_ik):
+    """Match P92 at the visible tip, including the bend of all four links."""
+    bones=rig.pose.bones
+    board=_controls(bones)
+    tail=[bones['Accessory.'+str(i)] for i in range(1,5)]
+    chain=[bones['MCH.Tail.%02d'%i] for i in range(1,5)]
+    goal=bones['IK.Tail']
+    saved=[b.matrix.copy() for b in tail]
+    board['IK Tail']=0.
+    _sync(context,rig)
+    if to_ik:
+        # Seed the connected solver with the current FK curvature. Its
+        # axes span the joints while the original game pivots are stubs.
+        for b,link,mat in zip(tail,chain,saved):
+            link.matrix=mat @ b.bone.matrix_local.inverted() @ link.bone.matrix_local
+            link.location=(0,0,0)
+            _sync(context,rig)
+        target=goal.matrix.copy()
+        target.translation=chain[-1].tail
+        goal.matrix=target
+        board['IK Tail']=1.
+        _sync(context,rig)
+    else:
+        for b,mat in zip(tail,saved):
+            b.matrix=mat
+            b.location=(0,0,0)
+            _sync(context,rig)
+    return tail+chain+[goal],goal if to_ik else tail[0]
+
+def _actor(context):
+    o=context.active_object
+    if not o:
+        return None
+    if o.type=='MESH':
+        o=o.parent
+    if o and o.type=='ARMATURE' and o.get('Asset ID') and o.pose.bones.get('Root') and o.pose.bones['Root'].custom_shape:
+        return o
+
+def _keys(b):
+    rot='rotation_quaternion' if b.rotation_mode=='QUATERNION' else 'rotation_axis_angle' if b.rotation_mode=='AXIS_ANGLE' else 'rotation_euler'
+    return ('location',rot,'scale')
+
+class DE_CAST_OT_limb_mode(bpy.types.Operator):
+    bl_idname="de_cast.limb_mode"
+    bl_label="Match and switch"
+    bl_description="Match the current pose before changing modes. With auto keying, key this limb on the current frame"
+    bl_options={'REGISTER','UNDO'}
+    limb:bpy.props.StringProperty()
+    ik:bpy.props.BoolProperty()
+    def execute(self,context):
+        r=_actor(context)
+        if not r or r.mode!='POSE':
+            return {'CANCELLED'}
+        board=_controls(r.pose.bones)
+        name='IK '+self.limb
+        if name not in board or board[name]==float(self.ik):
+            return {'CANCELLED'}
+        if self.limb=='Tail':
+            keyed,focus=_match_tail(context,r,self.ik)
+        else:
+            a,b,c,t,p=_match(context,r,self.limb,self.ik)
+            keyed=(a,b,c,t,p)
+            focus=t if self.ik else a
+        if context.scene.tool_settings.use_keyframe_insert_auto:
+            for pb in keyed:
+                for key in _keys(pb):
+                    pb.keyframe_insert(data_path=key,group=pb.name)
+            board.keyframe_insert(data_path='["'+name+'"]',group=board.name)
+        for bone in r.pose.bones:
+            bone.select=False
+        focus.select=True
+        r.data.bones.active=focus.bone
+        return {'FINISHED'}
+
+class DE_CAST_OT_focus(bpy.types.Operator):
+    bl_idname="de_cast.focus"
+    bl_label="Character view"
+    bl_description="Pose the selected character, or leave Pose Mode to select another model"
+    bl_options={'UNDO'}
+    action:bpy.props.EnumProperty(items=[('POSE','Pose',''),('SOLO','Pose solo',''),('GRID','Show grid',''),('OBJECT','Object Mode','')])
+    def execute(self,context):
+        rig=_actor(context)
+        if not rig or context.mode not in {'OBJECT','POSE'}:return {'CANCELLED'}
+        sp=context.space_data
+        area=context.area
+        region=next(q for q in area.regions if q.type=='WINDOW')
+        with context.temp_override(area=area,region=region):
+            if context.mode=='POSE':
+                bpy.ops.object.mode_set(mode='OBJECT')
+            if self.action=='GRID' and sp.local_view:
+                bpy.ops.view3d.localview(frame_selected=True)
+            if self.action in {'GRID','OBJECT'}:
+                return {'FINISHED'}
+            for o in list(context.selected_objects):
+                o.select_set(False)
+            rig.select_set(True)
+            context.view_layer.objects.active=rig
+            if self.action=='SOLO' and not sp.local_view:
+                for o in rig.children:
+                    if o.type=='MESH':o.select_set(True)
+                bpy.ops.view3d.localview(frame_selected=True)
+                for o in rig.children:o.select_set(False)
+            sp.overlay.show_overlays=True
+            sp.overlay.show_bones=True
+            sp.show_object_viewport_armature=True
+            sp.show_object_select_armature=True
+            bpy.ops.object.mode_set(mode='POSE')
+            if not context.selected_pose_bones:
+                control=_controls(rig.pose.bones) or rig.pose.bones.get('Root')
+                control.select=True
+                rig.data.bones.active=control.bone
+        return {'FINISHED'}
+
+def _limb_text(r,lab,text):
+    if lab=='Tail':return 'Tail'
+    if r.get('Asset ID')=='P91':return 'Tail'
+    if r.get('Asset ID')=='P92':
+        return ('L ' if lab.endswith('.L') else 'R ')+('wing' if lab.startswith('Leg') else 'front fin')
+    return text
+
+class DE_PT_cast_controls(bpy.types.Panel):
+    bl_space_type='VIEW_3D'
+    bl_region_type='UI'
+    bl_category="Dark Earth"
+    bl_label="Rig controls"
+    bl_order=3
+    @classmethod
+    def poll(cls,context):
+        return context.mode in {'OBJECT','POSE'} and _actor(context) is not None
+    def draw(self,context):
+        box=self.layout
+        r=_actor(context)
+        if not r:
+            box.label(text="Select a character or rig.",icon='ARMATURE_DATA')
+            return
+        box.label(text=r.name.replace("  RIG  ·  ","    "),icon='ARMATURE_DATA')
+        if r.get('Asset ID')=='P45' and r.get('DE skin') and hasattr(bpy.types,'DE_OT_boot'):
+            fixed=r['DE skin'].get("DE mirrored boot",False)
+            box.operator("de.boot",text="Restore original shin" if fixed else "Mirror left boot",icon='MOD_MIRROR')
+        pose=context.mode=='POSE'
+        solo=bool(context.space_data.local_view)
+        row=box.row(align=True)
+        row.scale_y=1.28
+        row.operator("de_cast.focus",text="Object Mode" if pose else "Pose",icon='OBJECT_DATA' if pose else 'POSE_HLT').action='OBJECT' if pose else 'POSE'
+        row.operator("de_cast.focus",text="Exit solo" if solo else "Pose solo",icon='HIDE_OFF' if solo else 'VIEWZOOM').action='GRID' if solo else 'SOLO'
+        if not pose:return
+        board=_controls(r.pose.bones)
+        if board and "IK Body" in board:
+            box.prop(board,'["IK Body"]',text="Spine & head   FK / IK",slider=True)
+            box.prop(board,'["IK Leg.R"]',text="Tail   FK / IK",slider=True)
+            box.label(text="G    Move a coil, head or tip")
+            box.label(text="R    Turn the head")
+        elif board:
+            box.separator()
+            box.label(text="Switch and match pose")
+            rows=[('Arm.L','Left arm'),('Arm.R','Right arm'),('Leg.L','Left leg'),('Leg.R','Right leg')]
+            if 'IK Tail' in board:rows.append(('Tail','Tail'))
+            for lab,txt in rows:
+                name='IK '+lab
+                if name not in board:continue
+                txt=_limb_text(r,lab,txt)
+                value=board[name]
+                row=box.row(align=True)
+                row.scale_y=1.18
+                side=row.split(factor=.43,align=True)
+                side.label(text=txt)
+                group=side.row(align=True)
+                for on in (False,True):
+                    op=group.operator('de_cast.limb_mode',text='IK' if on else 'FK',depress=value==float(on))
+                    op.ik=on
+                    op.limb=lab
+            box.separator()
+            header,panel=box.panel("de_cast_blends",default_closed=True)
+            header.label(text="Blend FK to IK")
+            if panel:
+                for lab,txt in rows:
+                    name='IK '+lab
+                    txt=_limb_text(r,lab,txt)
+                    if name in board:panel.prop(board,'["'+name+'"]',text=txt,slider=True)
+        else:
+            box.label(text="R    Rotate body or limbs")
+        header,panel=box.panel("de_cast_display",default_closed=True)
+        header.label(text="Visible controls")
+        if panel:
+            for layer in r.data.collections:
+                if layer.name in ('Bend guides','Unused game pivots'):continue
+                panel.prop(layer,'is_visible',text=layer.name)
+            panel.prop(r,'show_in_front',text="In front of mesh")
+
+_classes=(DE_CAST_OT_limb_mode,DE_CAST_OT_focus,DE_PT_cast_controls)
+def register():
+    if __name__=="__main__" and hasattr(bpy.types,'DE_PT_assets'):return
+    for cls in reversed(_classes):
+        old=getattr(bpy.types,cls.__name__,None)
+        if old:bpy.utils.unregister_class(old)
+    for cls in _classes:bpy.utils.register_class(cls)
+def unregister():
+    for cls in reversed(_classes):bpy.utils.unregister_class(cls)
+if __name__=="__main__":
+    register()

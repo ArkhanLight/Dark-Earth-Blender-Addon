@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.blend[0-9]*
+*.zip
+*.log
+*.bin
+*.png
+*.OME
+*.CAN
+*.CIF
+dark_earth/library/
+dark_earth/previews/
+dark_earth/clips.json
+location.json
+/dist/

@@ -1,0 +1,175 @@
+DARK EARTH STUDIO 1.0    /    BLENDER 5.3
+============================================
+
+FIRST USE
+In Blender 5.3, open Edit > Preferences > Add-ons. Use the menu at the
+top right and choose Install from Disk. Select Dark-Earth-Studio-1.0.zip
+without extracting it and enable Dark Earth Studio.
+
+In Object Mode, press N in the 3D Viewport and open Dark Earth. Click
+Choose game folder. Select the main English PC 1.1 folder with persos,
+objets, anm and datas. For separate discs, keep Disk 2 inside that folder.
+Setup reads both discs and builds an offline library on this computer.
+You can keep working while it runs. The browser appears when it finishes.
+
+The game files stay unchanged. Setup stores the selected path and library
+in Blender's configuration directory under dark_earth_studio. To change
+the path or rebuild the library, expand the add-on in Preferences.
+A failed rebuild keeps the working library available.
+
+FIND AN ASSET
+Choose Characters, Items, Textures or Backgrounds. Each section starts
+with All selected. Click a group to narrow the results or choose a room
+under Backgrounds. Every group is available as soon as the add-on opens.
+
+The cast has 85 humans (including P22, P98 and P99), five animals and
+13 creatures. The Items section covers weapons, ammunition, doors, equipment, keys
+and crystals, food and drink, documents, tools and parts, and miscellaneous
+objects. The Textures section covers portraits, video stills, model sheets, interface
+and artwork, object text, depth maps and lighting.
+
+Search by name, code (such as P45) or room (such as L01). Each section
+keeps its own search and filter while you switch between sections. The A–Z
+button beside search sorts by name. Click it again for game order.
+The next button switches between thumbnail and list views. Scroll over
+either column or drag the scrollbar on the right to move the grid.
+
+DRAG AN ASSET
+Hold the left mouse button on a thumbnail and drag it into the viewport.
+Release to place it. Press Esc or right-click to cancel. A character brings
+its own editable rig and mesh. Items and images rest on the ground.
+Textures stand upright. Backgrounds use their camera's orientation.
+All drops use the world floor at Z = 0. In front and side views the world
+origin sets the depth. Moving the 3D cursor has no effect on a drop.
+Use Ctrl+Z to undo a drop.
+
+Animation selection stays in the sidebar.
+
+Select the armature or its child mesh to see the animation list.
+Move the rig to position the whole character. The models keep their original
+scale. Image planes have unlit materials, correct proportions and packed
+images. All packed materials have viewport roughness 1.0. The characters
+and items also use 1.0 for Principled BSDF Roughness. Dropping an asset
+switches the default Solid material color setting to Texture. Material
+Preview shows the shaders themselves.
+
+BACKGROUND CAMERAS
+Drag a background onto the floor. Its camera faces the picture and moves
+with the plane. In a new scene, press Numpad 0 to see the framed 4:3 image.
+If you have your own camera, it stays active until you switch explicitly.
+
+Select the plane or its camera and click Set background & camera to move
+the shot into game space. This fits the plate behind the action, sets a 4:3 frame with
+square pixels and switches Solid shading to flat textures in this viewport.
+The previous scene camera is left intact. Undo restores the previous setup.
+Switch shots by selecting another supplied camera and clicking the button.
+Only other fitted Dark Earth plates are hidden when switching shots.
+
+For Set background & camera only, the 3D cursor marks the floor reference
+for the shot by default. Place the cursor at the character’s feet. The reference uses the camera zone where possible and
+a framing estimate elsewhere. Enable Original room coordinates before
+clicking the button to use the absolute game position instead. The camera
+stores the room position, floor reference and focal scale in its properties.
+The lens matches the game's field of view on a 36 mm horizontal sensor.
+The background is a flat picture. It has no parallax or foreground masks.
+404 plates have room camera records. FL08C6L0 shares the depth data of
+FL10C9L0 and uses that camera. FL15C4L0 and FN15C4L0 use one estimated
+camera fitted to the forge stairs. The panel flags these exceptions.
+
+PLAY OR EDIT A CLIP
+Select a character, then choose a row under Animations. Search by original
+code, by actor or by a label like Walk, Attack or Dialogue. Click Play or
+press Space. Turn off Selected character only to browse the whole library.
+The full list groups clips by their source character and CAN archive.
+Both views show each original clip ID, motion label and duration. For
+example, p32ata15 appears as Attack 15. The game stores the short ID.
+The English labels interpret those codes. Unclear codes stay abbreviated.
+Matching source clips come first. Cross-character transfer uses the bones
+shared by the source channels and destination rig, with no change of scale.
+P70, P98, P99 and the five small animals have
+no matching archive. P04 has clips but no matching character model. The animal controls only receive a few channels.
+
+Each imported motion is an editable Action. Loading switches the character
+to FK. Restore pose returns to the previous action, pose and IK settings.
+Keep a take by giving the action a fake user (shield) or pushing it to the
+NLA before switching. Fit timeline sets the playback range from frame 1.
+Turn it off to begin at the current frame. Ground feet estimates the vertical
+offset from the lowest vertex at each key. Turn it off for airborne poses.
+P92 swims, so the importer skips grounding on that rig.
+Playback uses the scene frame rate and original pose timing. The importer
+keeps the original subframe keys, then samples the CAN timing curve and
+wrapped bone angles between them at the scene frame rate. Reload the clip
+after changing frame rate to bake new intermediate keys.
+
+POSE THE CAST
+Choose Pose or Pose solo in Rig controls. Select a hand circle or foot and press
+G to move it, or move a diamond to change the bend. The FK and IK
+buttons match the current pose. Knees use front diamonds and elbows use
+rear diamonds. Accessories are visible on new rigs. In FK press R to rotate the joint rings.
+Spine.01 rotates in place like Spine.02 and Chest. Use G on Pelvis to
+move the hips. Move Root to reposition the whole rig with its IK targets.
+Auto Key inserts keys when changing a regular limb mode. The circular Root
+moves the character. It also has custom properties for the IK influences.
+
+New drops of all 85 humans and 11 creatures have optional shoulder
+controls. The five small animals, P91 and P92 have no shoulder controls.
+In Pose Mode, open Rig controls > Visible controls and check Shoulders.
+They start hidden. Select a curved handle above a shoulder. Press G to
+raise or lower it along the torso, or R to tilt the collarbone in front
+view or swing it forward and back in top view. Use Alt+G and Alt+R to
+clear those adjustments. Hiding the handles leaves the pose intact.
+In FK the arm follows the shoulder. In IK the hand stays on its target
+within reach. A straight arm has little room to extend, so bring the
+hand closer first if you want to hold it still through a shrug.
+P63 and P66 have an upper arm on the left without a full IK chain.
+Their left shoulders work in FK. P22 starts with full IK on both
+arms. Library animations still load in FK.
+
+P91 has two continuous blend controls. Move the coil, head, tail base and
+tip with G. Rotate the head with R. The middle of the snake follows the
+pelvis control. P64 rests on his supports, letting the claws pass below zero.
+P45's right shin samples the original face atlas in the source file. The
+library uses the matching left shin by default. Switch between them with
+Restore original shin and Mirror left boot on the unedited mesh.
+
+P92 has two wing tip targets and two front fin targets. In IK move or
+rotate the wing circles to guide the side fins. The body rings follow
+P92's horizontal spine. Its one spine joint leads to Chest and Neck.
+The tail starts in FK. Select any of the four rings and press R to
+rotate that segment. To use IK, choose Rig controls > Tail > IK.
+Select the sphere at the tip and press G to bend all four segments.
+Move it toward the body as you pull to the side. The tail keeps its
+length. Use the Tail row to match the current pose when switching modes.
+Limb IK controls the sphere's visibility and Body controls the FK rings.
+Loading a clip switches the tail to FK. Switching to IK matches the
+current frame. Restore pose returns to the pre-clip settings.
+
+P98 and P99 use added
+weights on the integrated helmet and throat at the original game pivots.
+P28 is likely a fallen Zed variant. It shares P27 material references and
+nearly all its faces, and has only P28CAD. No room placement was confirmed.
+P26 has solid pale panels under both shoulders in the supplied mesh.
+Where a duplicate face had both a solid and a textured version on P05,
+P29, P35 and P77, the library uses the supplied texture.
+Surface directions were corrected without changing the UV coordinates.
+One ambiguous seam on P70 retains its original winding.
+
+Asset updates apply to freshly dropped assets. Existing rigs in saved
+scenes retain their old bone positions, modifiers and vertex groups.
+
+SCOPE
+103 characters, 119 objects, 407 backgrounds and 1,240 texture/art planes.
+96 CAN archives contain 5,855 records with keys. P17MAR55 and P26PRE72 are
+empty. Two records contain a single pose. P86MAR50 has two timestamps out
+of order. The importer keeps their order and separates them by 1 ms.
+Slot order follows the named game pivots. Clip descriptions are inferred.
+Actions reproduce joint poses in place. World travel, game events, sounds,
+props in the hands and gameplay logic are not part of the imported motion.
+Inspect contact and accessory motion, especially when transferring a clip.
+
+SAVING
+Your .blend carries its own textures, poses, controls and saved actions.
+The add-on supplies the asset browser, switch tools and motion picker.
+
+This is an unofficial fan tool. The original game files and generated
+libraries are not included. Game assets belong to their respective owners.
