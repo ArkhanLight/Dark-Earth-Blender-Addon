@@ -4,14 +4,18 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT=Path(__file__).resolve().parent
 FILES=(
-    '__init__.py', 'cameras.py', 'motions.py', 'rig_controls.py',
-    'build_library.py', 'formats.py', 'thumbnails.py', 'setup.py',
+    '__init__.py', 'updates.py', 'updater.py', 'cameras.py', 'motions.py', 'rig_controls.py',
+    'build_library.py', 'guardians.py', 'formats.py', 'thumbnails.py', 'setup.py',
     'bindings.json', 'boot.json', 'cameras.json', 'catalog.json',
     'groups.json', 'controls.blend', 'Read me.txt',
 )
 
 def package():
-    output=ROOT/'dist'/'Dark-Earth-Studio-1.0.zip'
+    import sys
+    sys.path.insert(0,str(ROOT/'dark_earth'))
+    from updater import package_info, label
+    version=label(package_info((ROOT/'dark_earth/__init__.py').read_bytes())['version'])
+    output=ROOT/'dist'/f'Dark-Earth-Studio-{version}.zip'
     output.parent.mkdir(exist_ok=True)
     with ZipFile(output,'w',compression=ZIP_DEFLATED,compresslevel=9) as archive:
         for name in FILES:

@@ -23,6 +23,10 @@ for category,total in zip('CITB',[103,119,1240,407]):
     assert all((de.setup.current/'previews'/(key+'.png')).is_file() for key in keys)
     assert sorted(k for group in de.BUCKETS[category]
                   for k in de.find_assets(category,group,''))==sorted(keys)
+assert [len(de.find_assets('C', group, '')) for group in ('Humans','Animals','Creatures')]==[84,5,14]
+assert de.find_assets('C','Creatures','P03')==('P03',)
+assert not de.find_assets('C','Humans','P03')
+assert 'P03' in de.find_assets('C','All','Arkhan')
 assert len(de.mo.CLIPS)==5855
 for clip in de.mo.CLIPS:
     assert len(list(de.mo.read_clip(clip)))==clip[2]
@@ -32,6 +36,23 @@ def append(key):
     assert obj['DE asset']==key
     return obj
 
+assert append('P03')['DE category']=='Creatures'
+for key in ('P52','P54','P55'):
+    guard=append(key)
+    ctx.view_layer.objects.active=guard
+    mesh=guard['DE skin'].data
+    def finish():
+        return [(p.material_index, [tuple(mesh.uv_layers['Atlas'].data[i].uv)
+                                    for i in p.loop_indices]) for p in mesh.polygons]
+    corrected=finish()
+    assert mesh[de.guardians.ENABLED]
+    assert all('P50' in mesh.materials[corrected[i][0]].name for i in de.guardians.SHINS)
+    assert 'FINISHED' in bpy.ops.de.boot()
+    original=finish()
+    changed={i for i,(a,b) in enumerate(zip(corrected,original)) if a!=b}
+    assert changed==set(de.guardians.SHINS)
+    assert 'FINISHED' in bpy.ops.de.boot()
+    assert corrected==finish()
 append('OB26')
 append('sheet_P12')
 plate=append('art_415')

@@ -4,31 +4,38 @@ A Blender add-on for exploring, posing and animating the cast of *Dark Earth* (1
 
 Feel free to join the Dark Earth Discord: https://discord.gg/jnpa9mYfhR
 
-**[Download the Blender add-on](https://github.com/ArkhanLight/Dark-Earth-Blender-Addon/releases/download/v1.0.0/Dark-Earth-Studio-1.0.zip)** · [Full guide](dark_earth/Read%20me.txt) · [Releases](https://github.com/ArkhanLight/Dark-Earth-Blender-Addon/releases)
+**[Download Dark Earth Studio 1.0](https://github.com/ArkhanLight/Dark-Earth-Blender-Addon/releases/download/v1.0.0/Dark-Earth-Studio-1.0.zip)** · [Full guide](dark_earth/Read%20me.txt) · [Releases](https://github.com/ArkhanLight/Dark-Earth-Blender-Addon/releases)
 
 ## Install
 
 You need **Blender 5.3** and a complete **English PC 1.1** installation of Dark Earth. Tested on Windows with Blender 5.3.1.
 
-1. Download **Dark-Earth-Studio-1.0.zip** from the release. Leave it zipped.
+1. Download the **Dark-Earth-Studio** ZIP from the release assets. Leave it zipped.
 2. In Blender, open **Edit → Preferences → Add-ons**. Choose **Install from Disk** in the top-right menu, select the ZIP and enable **Dark Earth Studio**.
 3. In the 3D Viewport, switch to **Object Mode**, press **N** and open the **Dark Earth** tab.
 4. Click **Choose game folder** and select the main folder containing `persos`, `objets`, `anm` and `datas`. Keep the second disc under `Disk 2` if its files are separate.
 5. Keep Blender open while it creates your local library. You can continue working. When the thumbnails appear, drag one into the viewport.
 
-The game can stay closed. Setup runs locally with Blender's bundled Python and leaves your game files unchanged. Once built, the library works offline. To use another folder or rebuild, expand **Dark Earth Studio** in Add-ons preferences.
+The game can stay closed. Setup runs locally with Blender's bundled Python and leaves your game files unchanged. Once built, the library works offline. To use another folder or rebuild, click **Settings** in the Asset browser header. Click **Assets** to go back without making changes.
+
+## Updating
+
+Click **Settings → Check for updates** to check GitHub and automatically install a newer stable release. The button is also in Add-ons preferences. Blender needs **Allow Online Access** enabled for this action. There are no scheduled checks.
+
+The updater checks the release ZIP against GitHub's SHA-256 digest and checks Blender compatibility before installation. It backs up the old add-on as `previous-addon.zip` in the local configuration folder. Save your work and restart Blender to activate an installed update. Your game folder setting and local library carry over.
 
 ## What's included
 
 | Browser | With a complete game installation |
 | --- | --- |
-| Characters | 103 rigs with editable meshes, custom controls and packed textures |
+| Characters | 103 rigs spanning 84 humans, 5 animals and 14 creatures, including P03 |
 | Items | 119 weapons, props, doors and other objects |
 | Textures | 1,240 sheets, portraits, video stills and other image planes |
 | Backgrounds | 407 scenes with matching perspective cameras |
 | Animations | 5,855 selectable clips with editable keyframes |
 
 - **Posing** · Switch between FK and IK while matching the pose. Optional shoulder controls start hidden. P92's tail starts in FK with four rotation rings. Switch to IK for a movable tip.
+- **Guardian boots** · P52, P54 and P55 use the matching boot material from P50 on their shins. Select **Rig controls → Restore original shins** for the game materials, or **Use Guardian boots** to reapply the correction.
 - **Animation** · Search by actor, clip ID or motion type. Clear **Selected character only** to transfer a clip using shared bones. Use **Restore pose** to return to the previous action and rig settings.
 - **Cameras** · Drop a background to create its camera. Select **Set background & camera** for a fitted 4:3 shot. The background is a flat plate. Three camera matches use a substitute or an estimate.
 - **Sharing** · Imported images are packed into the Blender file. Save the actions you want to keep. Motion labels are inferred from game codes. Clips reproduce joint motion in place and may need adjustments on a different character.

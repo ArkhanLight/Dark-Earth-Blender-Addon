@@ -11,6 +11,7 @@ HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE))
 import formats
 import thumbnails
+import guardians
 
 def metadata(name):
     return json.loads((HERE/(name+'.json')).read_text('utf8'))
@@ -183,6 +184,9 @@ def build(root,folder):
             rigs={o['DE asset']:o for o in dst.objects if o.type=='ARMATURE'}
         objects=set()
         rows=[row for row in CATALOG if ('A' if row[0]=='T' and row[1].startswith('art_') else row[0])==section]
+        if section=='C':
+            # Build the reference before the other Guardians, regardless of sorting.
+            rows.sort(key=lambda row: row[1]!='P50')
         for j,(cat,key,name,title) in enumerate(rows):
             if j%20==0:
                 notify(status,f'{label}   {j} / {len(rows)}',.03+.94*done/len(CATALOG))
@@ -202,6 +206,14 @@ def build(root,folder):
                 points,faces=formats.geometry(files[recipe['path']].read_bytes(),key,recipe,sizes)
                 rig=rigs[key] if section=='C' else None
                 ob=build_model(name,key,recipe,rig,points,faces,sheets)
+                if key=='P50':
+                    boot_faces=faces
+                if key in guardians.GUARDS:
+                    skin=ob['DE skin']
+                    guardians.prepare(skin.data,rigs['P50']['DE skin'].data)
+                    guardians.set_shins(skin,True)
+                    for i in guardians.SHINS:
+                        faces[i]=boot_faces[i]
                 preview=thumbnails.model(points,faces,colors,ob.rotation_euler.to_matrix(),section=='C')
             if ob.name!=name:
                 raise ValueError('Unexpected object name for '+key)

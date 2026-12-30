@@ -10,7 +10,7 @@ from functools import lru_cache
 import math, json, os
 from . import rig_controls as rig
 from . import motions as mo
-from . import cameras, setup
+from . import cameras, setup, updates, guardians
 
 HERE=Path(__file__).parent
 LIB=None
@@ -147,6 +147,8 @@ def append_asset(context,slug,position):
         if name not in src.objects:raise KeyError(name)
         dst.objects=[name]
     ob=dst.objects[0]
+    # The catalog can change independently of the locally built library.
+    ob['DE category']=GROUPS[slug]
     collection=context.collection or context.scene.collection
     if collection.library or collection.hide_viewport or context.view_layer.active_layer_collection.exclude:
         collection=context.scene.collection
@@ -157,6 +159,8 @@ def append_asset(context,slug,position):
         if not m or m.type!='MESH' or m.parent!=ob or m.library or m.data.library or ob.data.library:
             raise RuntimeError('Could not load a local rig and skin together')
         attach_skin(ob,collection)
+        if slug in guardians.GUARDS and guardians.MAPPING not in m.data:
+            guardians.set_shins(m,True,LIB)
         if not any(mod.type=='ARMATURE' and mod.object==ob for mod in m.modifiers):
             raise RuntimeError('Skin has no matching armature')
         parts.append(m)
@@ -274,11 +278,17 @@ class DE_OT_drop(bpy.types.Operator):
 
 class DE_OT_boot(bpy.types.Operator):
     bl_idname='de.boot'
-    bl_label='Switch P45 shin'
-    bl_description='Switch the right shin between the source face UVs and the mirrored left boot'
+    bl_label='Switch Guardian shin material'
+    bl_description='Toggle the original shin materials and the correction. P45 mirrors the left shin. P52, P54 and P55 use matching P50 boots'
     bl_options={'UNDO'}
     def execute(self,c):
-        r=rig._actor(c);m=r.get('DE skin')
+        r=rig._actor(c);m=r and r.get('DE skin')
+        if m and m.get('Asset ID') in guardians.GUARDS:
+            try:guardians.set_shins(m,not m.data.get(guardians.ENABLED),LIB)
+            except (ValueError,OSError) as exc:
+                self.report({'ERROR'},str(exc))
+                return {'CANCELLED'}
+            return {'FINISHED'}
         if not m or m.get('Asset ID')!='P45' or len(m.data.polygons)!=656 or not m.data.uv_layers.get('Atlas'):
             self.report({'ERROR'},'This needs the unmodified P45 topology')
             return {'CANCELLED'}
@@ -395,7 +405,11 @@ def gallery(layout,c,st):
     state['count']=count
     state['tiles']={}
     if limit:
-        split=layout.split(factor=.92,align=False)
+        # Blender stretches ui_units_x in a row. Reserve a constant track in
+        # UI pixels, accounting for the N-panel margins, tabs and column gap.
+        width=c.region.width/c.preferences.system.ui_scale
+        usable=max(100.,width-62.)
+        split=layout.split(factor=1.-23./usable,align=False)
         grid=split.column(align=False)
         scroll=split.column(align=True)
     else:grid=layout.column(align=False)
@@ -464,10 +478,15 @@ class DE_PT_assets(bpy.types.Panel):
     bl_order=1
     @classmethod
     def poll(cls,c):return c.mode=='OBJECT'
+    def draw_header_preset(self,c):
+        if setup.current and not setup.job:
+            back=setup.show_settings
+            self.layout.operator('de.settings',text='Assets' if back else 'Settings',
+                                 icon='BACK' if back else 'PREFERENCES',emboss=False)
     def draw(self,c):
         st=c.window_manager.de_studio
         layout=self.layout
-        if not setup.current or setup.job:
+        if not setup.current or setup.job or setup.show_settings:
             setup.draw(layout)
             return
         cat=st.category
@@ -606,7 +625,7 @@ class DE_OT_tile(bpy.types.Operator):
         if event.type=='LEFTMOUSE' and event.value=='RELEASE':return {'FINISHED'}
         return {'RUNNING_MODAL'}
 
-CLASSES=(setup.DE_OT_setup,setup.DE_OT_cancel_setup,setup.DE_Preferences,DE_OT_tile,DE_PG_card,DE_PG_browser,DE_OT_drop,DE_OT_boot,DE_OT_page,DE_OT_motion,cameras.DE_OT_camera,DE_OT_clear_search,DE_UL_tile,DE_PT_assets,DE_PT_clips)
+CLASSES=(setup.DE_OT_settings,updates.DE_OT_check_updates,setup.DE_OT_setup,setup.DE_OT_cancel_setup,setup.DE_Preferences,DE_OT_tile,DE_PG_card,DE_PG_browser,DE_OT_drop,DE_OT_boot,DE_OT_page,DE_OT_motion,cameras.DE_OT_camera,DE_OT_clear_search,DE_UL_tile,DE_PT_assets,DE_PT_clips)
 
 @persistent
 def init_cards(_):
@@ -628,6 +647,7 @@ def register():
     ICONS=bpy.utils.previews.new()
     for cls in CLASSES:bpy.utils.register_class(cls)
     bpy.types.WindowManager.de_studio=PointerProperty(type=DE_PG_browser)
+    updates.start(bl_info['version'])
     setup.start(use_library)
     rig.register()
     bpy.app.handlers.load_post.append(init_cards)
@@ -641,6 +661,7 @@ def register():
 
 def unregister():
     global ICONS
+    updates.cancel()
     setup.cancel()
     for km,binding in _keys:km.keymap_items.remove(binding)
     _keys.clear()

@@ -14,18 +14,29 @@ You can keep working while it runs. The browser appears when it finishes.
 
 The game files stay unchanged. Setup stores the selected path and library
 in Blender's configuration directory under dark_earth_studio. To change
-the path or rebuild the library, expand the add-on in Preferences.
-A failed rebuild keeps the working library available.
+the path or rebuild the library, click Settings in the Asset browser and
+choose the game folder. A failed rebuild keeps the previous library.
+Click Assets in the header to return without changing the folder.
+
+UPDATES
+In Object Mode, open Dark Earth > Asset browser > Settings. Click Check
+for updates to check GitHub and install a newer stable release. The button
+also appears in Add-ons preferences. Allow Online Access must be enabled
+in Blender for this check. There are no scheduled checks.
+The add-on verifies the GitHub checksum, package version and minimum
+Blender version. After an install, save your work and restart Blender.
+The previous package is saved as previous-addon.zip in the same
+dark_earth_studio configuration directory as your folder settings.
 
 FIND AN ASSET
 Choose Characters, Items, Textures or Backgrounds. Each section starts
 with All selected. Click a group to narrow the results or choose a room
 under Backgrounds. Every group is available as soon as the add-on opens.
 
-The cast has 85 humans (including P22, P98 and P99), five animals and
-13 creatures. The Items section covers weapons, ammunition, doors, equipment, keys
-and crystals, food and drink, documents, tools and parts, and miscellaneous
-objects. The Textures section covers portraits, video stills, model sheets, interface
+The cast has 84 humans, five animals and 14 creatures. P03 (Arkhan in his
+advanced form) is in Creatures. The Items section covers weapons,
+ammunition, doors, equipment, keys and crystals, food and drink,
+documents, tools and parts, and miscellaneous objects. The Textures section covers portraits, video stills, model sheets, interface
 and artwork, object text, depth maps and lighting.
 
 Search by name, code (such as P45) or room (such as L01). Each section
@@ -111,7 +122,7 @@ move the hips. Move Root to reposition the whole rig with its IK targets.
 Auto Key inserts keys when changing a regular limb mode. The circular Root
 moves the character. It also has custom properties for the IK influences.
 
-New drops of all 85 humans and 11 creatures have optional shoulder
+New drops of all 84 humans and 12 creatures have optional shoulder
 controls. The five small animals, P91 and P92 have no shoulder controls.
 In Pose Mode, open Rig controls > Visible controls and check Shoulders.
 They start hidden. Select a curved handle above a shoulder. Press G to
@@ -131,6 +142,11 @@ pelvis control. P64 rests on his supports, letting the claws pass below zero.
 P45's right shin samples the original face atlas in the source file. The
 library uses the matching left shin by default. Switch between them with
 Restore original shin and Mirror left boot on the unedited mesh.
+On P52 and P55, the game files map nine faces on each shin to part of
+the face texture. P54 uses flat colors on both shins. These three rigs
+use P50's matching boot material by default. Rig controls includes
+Restore original shins and Use Guardian boots. The feet keep their
+original material. The correction also works on older, unedited meshes.
 
 P92 has two wing tip targets and two front fin targets. In IK move or
 rotate the wing circles to guide the side fins. The body rings follow

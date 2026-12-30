@@ -11,6 +11,7 @@ import textwrap
 HERE=Path(__file__).parent
 VERSION=1
 current=None
+show_settings=False
 game=''
 error=''
 job=None
@@ -33,7 +34,8 @@ def redraw():
                 area.tag_redraw()
 
 def start(on_ready):
-    global current,game,error,callback
+    global current,game,error,callback,show_settings
+    show_settings=False
     callback=on_ready
     current=None
     game=error=''
@@ -77,7 +79,7 @@ def begin(path):
     redraw()
 
 def poll():
-    global error,job,progress,current,game
+    global error,job,progress,current,game,show_settings
     if not job:
         return None
     proc,stage,source=job
@@ -101,6 +103,7 @@ def poll():
         temp.replace(settings)
         old=current
         current,game=stage,source
+        show_settings=False
         if old and old!=stage and old.parent==config() and old.name.startswith('library_') and (old/'progress.json').is_file():
             shutil.rmtree(old,ignore_errors=True)
     except Exception as exc:
@@ -128,6 +131,7 @@ def cancel():
         shutil.rmtree(stage,ignore_errors=True)
 
 def draw(layout):
+    from . import updates
     if job:
         label,value=progress
         layout.label(text='Building the local library',icon='TIME')
@@ -135,20 +139,33 @@ def draw(layout):
         layout.label(text='You can keep working in Blender.')
         layout.operator('de.cancel_setup',text='Cancel')
         return
-    if current:
-        layout.label(text='Local library ready',icon='CHECKMARK')
-        layout.label(text=game,icon='FILE_FOLDER')
-    else:
-        layout.label(text='Choose your Dark Earth folder',icon='FILE_FOLDER')
-        layout.label(text='English PC 1.1 with both discs.')
-        layout.label(text='Keep Disk 2 inside the main folder')
-        layout.label(text='if the discs are separate.')
+    box=layout.box()
+    box.label(text='Game folder',icon='FILE_FOLDER')
+    if game:
+        box.label(text=game,icon='CHECKMARK' if current else 'ERROR')
+    hint=box.column(align=True)
+    hint.label(text='Choose the main PC 1.1 folder with')
+    hint.label(text='persos, objets, anm and datas.')
+    hint.label(text='Keep Disk 2 inside if separate.')
     if error:
-        warning=layout.column(align=True)
+        warning=box.column(align=True)
         warning.alert=True
         for line in textwrap.wrap(error,32):
             warning.label(text=line)
-    layout.operator('de.setup',text='Change or rebuild library' if current else 'Choose game folder',icon='FILE_FOLDER')
+    box.operator('de.setup',text='Choose game folder',icon='FILE_FOLDER')
+    updates.draw(layout)
+
+
+class DE_OT_settings(bpy.types.Operator):
+    bl_idname='de.settings'
+    bl_label='Settings'
+    bl_description='Switch between assets and the game folder and update settings'
+    def execute(self,context):
+        global show_settings
+        show_settings=not show_settings
+        redraw()
+        return {'FINISHED'}
+
 
 class DE_OT_setup(bpy.types.Operator):
     bl_idname='de.setup'
@@ -156,6 +173,11 @@ class DE_OT_setup(bpy.types.Operator):
     bl_description='Build a local library from the game files. Your game and open scene stay unchanged'
     directory:bpy.props.StringProperty(subtype='DIR_PATH')
     filter_folder:bpy.props.BoolProperty(default=True,options={'HIDDEN'})
+    @classmethod
+    def poll(cls,context):
+        from . import updates
+        return not job and not updates.job and updates.state!='installed'
+
     def invoke(self,context,event):
         if game:
             self.directory=game+os.sep

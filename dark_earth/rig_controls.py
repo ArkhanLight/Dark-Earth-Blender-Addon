@@ -211,6 +211,9 @@ class DE_PT_cast_controls(bpy.types.Panel):
         if r.get('Asset ID')=='P45' and r.get('DE skin') and hasattr(bpy.types,'DE_OT_boot'):
             fixed=r['DE skin'].get("DE mirrored boot",False)
             box.operator("de.boot",text="Restore original shin" if fixed else "Mirror left boot",icon='MOD_MIRROR')
+        if r.get('Asset ID') in {'P52','P54','P55'} and r.get('DE skin') and hasattr(bpy.types,'DE_OT_boot'):
+            fixed=r['DE skin'].data.get('DE Guardian shins',False)
+            box.operator("de.boot",text="Restore original shins" if fixed else "Use Guardian boots",icon='MOD_UVPROJECT')
         pose=context.mode=='POSE'
         solo=bool(context.space_data.local_view)
         row=box.row(align=True)
