@@ -1,4 +1,4 @@
-# Dark Earth Studio 1.0
+# Dark Earth Studio 1.0.1
 
 A Blender add-on for exploring, posing and animating the cast of *Dark Earth* (1997). Drag a character into a scene, apply a motion, then frame the shot with a matching background and camera.
 
@@ -30,7 +30,7 @@ Select a screenshot to see the controls at full size.
 
 ## Updating
 
-Click **Settings → Check for updates** to check GitHub and automatically install a newer stable release. The button is also in Add-ons preferences. Blender needs **Allow Online Access** enabled for this action. There are no scheduled checks.
+Click **Check for updates** at the top of **Assets** or **Settings** to check GitHub and automatically install a newer stable release. The button is also in Add-ons preferences. Blender needs **Allow Online Access** enabled for this action. There are no scheduled checks.
 
 The updater checks the release ZIP against GitHub's SHA-256 digest and checks Blender compatibility before installation. It backs up the old add-on as `previous-addon.zip` in the local configuration folder. Save your work and restart Blender to activate an installed update. Your game folder setting and local library carry over.
 

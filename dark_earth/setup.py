@@ -132,6 +132,7 @@ def cancel():
 
 def draw(layout):
     from . import updates
+    updates.draw(layout, compact=bool(job))
     if job:
         label,value=progress
         layout.label(text='Building the local library',icon='TIME')
@@ -153,7 +154,6 @@ def draw(layout):
         for line in textwrap.wrap(error,32):
             warning.label(text=line)
     box.operator('de.setup',text='Choose game folder',icon='FILE_FOLDER')
-    updates.draw(layout)
 
 
 class DE_OT_settings(bpy.types.Operator):

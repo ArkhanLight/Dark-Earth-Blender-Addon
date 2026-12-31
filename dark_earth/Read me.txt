@@ -1,9 +1,9 @@
-DARK EARTH STUDIO 1.0    /    BLENDER 5.3
+DARK EARTH STUDIO 1.0.1  /    BLENDER 5.3
 ============================================
 
 FIRST USE
 In Blender 5.3, open Edit > Preferences > Add-ons. Use the menu at the
-top right and choose Install from Disk. Select Dark-Earth-Studio-1.0.zip
+top right and choose Install from Disk. Select Dark-Earth-Studio-1.0.1.zip
 without extracting it and enable Dark Earth Studio.
 
 In Object Mode, press N in the 3D Viewport and open Dark Earth. Click
@@ -19,10 +19,10 @@ choose the game folder. A failed rebuild keeps the previous library.
 Click Assets in the header to return without changing the folder.
 
 UPDATES
-In Object Mode, open Dark Earth > Asset browser > Settings. Click Check
-for updates to check GitHub and install a newer stable release. The button
-also appears in Add-ons preferences. Allow Online Access must be enabled
-in Blender for this check. There are no scheduled checks.
+In Object Mode, open Dark Earth and click Check for updates at the top
+of Assets or Settings. This checks GitHub and installs a newer stable
+release if available. The button also appears in Add-ons preferences.
+Enable Allow Online Access in Blender to check. There are no scheduled checks.
 The add-on verifies the GitHub checksum, package version and minimum
 Blender version. After an install, save your work and restart Blender.
 The previous package is saved as previous-addon.zip in the same

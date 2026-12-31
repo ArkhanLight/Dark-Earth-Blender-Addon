@@ -125,15 +125,17 @@ class DE_OT_check_updates(bpy.types.Operator):
         return {'FINISHED'}
 
 
-def draw(layout):
-    box = layout.box()
-    box.label(text='Dark Earth Studio  ' + updater.label(running), icon='INFO')
+def draw(layout, *, compact=False):
+    box = layout.column(align=True) if compact else layout.box()
     if state != 'installed':
         box.operator('de.check_updates', icon='FILE_REFRESH')
+    if not compact:
+        box.label(text='Dark Earth Studio  ' + updater.label(running), icon='INFO')
+    elif not status:
+        return
     info = box.column(align=True)
     info.alert = state == 'error'
-    active = state in {'error','installed','busy'}
-    info.active = active or state == 'current'
+    info.active = bool(status)
     message = status or 'Automatically installs a newer release if available.'
     for line in textwrap.wrap(message, 33):
         info.label(text=line)
