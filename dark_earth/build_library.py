@@ -12,6 +12,7 @@ sys.path.insert(0,str(HERE))
 import formats
 import thumbnails
 import guardians
+import item_frames
 
 def metadata(name):
     return json.loads((HERE/(name+'.json')).read_text('utf8'))
@@ -115,6 +116,51 @@ def mesh(name,verts,polys,sheets,flat=False):
     geometry.update()
     return B.objects.new(name,geometry)
 
+def item_preview(key,points,faces,colors):
+    return thumbnails.model(points,faces,colors,item_frames.drop_rotation(key),
+                            False,item_frames.FITS[key].get('view'))
+
+
+def refresh_items(folder):
+    """Upgrade thumbnails from the packed item library, even without the game."""
+    import tempfile
+    target=folder/'previews'
+    names={name:key for cat,key,name,title in CATALOG if cat=='I'}
+    with B.libraries.load(str(folder/'library'/'I.blend'),link=False) as (_,dst):
+        dst.objects=list(names)
+    colors={}
+    with tempfile.TemporaryDirectory(dir=target) as stage:
+        stage=Path(stage)
+        for obj in dst.objects:
+            key=obj['DE asset']
+            mesh=obj.data
+            slots=[]
+            for mat in mesh.materials:
+                image=next((n.image for n in mat.node_tree.nodes if n.type=='TEX_IMAGE'),None)
+                if image is None:
+                    slots.append(int(mat.name.split()[1][:6],16))
+                    continue
+                slots.append(image.name)
+                if image.name in colors:
+                    continue
+                w,h=image.size
+                pixels=np.empty(len(image.pixels),np.float32)
+                image.pixels.foreach_get(pixels)
+                # Packed indexed PNGs are byte images. Blender exposes their
+                # original sRGB byte values normalized to the range 0..1.
+                rgb=pixels.reshape(h,w,4)[::-1,:,:3]
+                colors[image.name]=np.rint(rgb*255).astype(np.uint8)
+            uv=mesh.uv_layers['Atlas'].data
+            faces=[(list(f.vertices),slots[f.material_index],
+                    np.array([uv[i].uv for i in f.loop_indices])) for f in mesh.polygons]
+            preview=item_preview(key,[v.co for v in mesh.vertices],faces,colors)
+            (stage/(key+'.png')).write_bytes(preview)
+        for key in names.values():
+            file=stage/(key+'.png')
+            file.replace(target/file.name)
+        (target/item_frames.PREVIEW_MARKER).touch()
+
+
 def build_model(name,key,recipe,rig,points,faces,sheets):
     if key=='P45':
         for i,_,_,slot,fixed in BOOT:
@@ -203,9 +249,12 @@ def build(root,folder):
                     sizes[sheet]=pixels.shape[1],pixels.shape[0]
                     colors[sheet]=np.frombuffer(pal,np.uint8).reshape(-1,3)[pixels]
             else:
-                points,faces=formats.geometry(files[recipe['path']].read_bytes(),key,recipe,sizes)
+                data=files[recipe['path']].read_bytes()
+                points,faces=formats.geometry(data,key,recipe,sizes)
                 rig=rigs[key] if section=='C' else None
                 ob=build_model(name,key,recipe,rig,points,faces,sheets)
+                if section=='I':
+                    ob['DE game pivot']=formats.item_grip(data,recipe)
                 if key=='P50':
                     boot_faces=faces
                 if key in guardians.GUARDS:
@@ -214,7 +263,10 @@ def build(root,folder):
                     guardians.set_shins(skin,True)
                     for i in guardians.SHINS:
                         faces[i]=boot_faces[i]
-                preview=thumbnails.model(points,faces,colors,ob.rotation_euler.to_matrix(),section=='C')
+                if section=='I':
+                    preview=item_preview(key,points,faces,colors)
+                else:
+                    preview=thumbnails.model(points,faces,colors,ob.rotation_euler.to_matrix(),True)
             if ob.name!=name:
                 raise ValueError('Unexpected object name for '+key)
             ob['DE asset']=key
@@ -226,13 +278,18 @@ def build(root,folder):
         B.libraries.write(str(lib/(section+'.blend')),objects,compress=True)
     if done!=len(CATALOG):
         raise ValueError('The asset index is incomplete.')
+    (thumbs/item_frames.PREVIEW_MARKER).touch()
     notify(status,'Library ready',1.)
 
 if __name__=='__main__':
-    root,folder=map(Path,sys.argv[sys.argv.index('--')+1:])
-    try:
-        build(root,folder)
-    except Exception as exc:
-        traceback.print_exc()
-        notify(folder/'progress.json',str(exc) or 'Library setup failed',-1)
-        raise
+    args=sys.argv[sys.argv.index('--')+1:]
+    if args[0]=='--item-previews':
+        refresh_items(Path(args[1]))
+    else:
+        root,folder=map(Path,args)
+        try:
+            build(root,folder)
+        except Exception as exc:
+            traceback.print_exc()
+            notify(folder/'progress.json',str(exc) or 'Library setup failed',-1)
+            raise

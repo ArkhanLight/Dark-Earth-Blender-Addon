@@ -120,26 +120,43 @@ def vector(data,p):
     x,y,z=struct.unpack_from('<iii',data,p)
     return np.array([z,-y,x],dtype=float)/65536
 
-def geometry(data,key,recipe,sizes):
-    """Rebuild the mesh from OME parts. Apply rig-specific seams and winding."""
-    materials,_,tree,shared=layout(data)
+def model_nodes(data,tree):
     if tree<0:
         raise ValueError('No OME mesh')
-    parts=[m.start() for m in re.finditer(b'3DITOR v2.0 ATOM',data)]
-    nodes=[None]*integer(data,tree+16)
+    count=integer(data,tree+16)
+    if not 0<count<=(len(data)-tree-48)//180:
+        raise ValueError('Invalid OME node count')
+    nodes=[None]*count
     todo=[(0,np.zeros(3))]
     while todo:
         i,parent=todo.pop()
         if i<0:
             continue
-        if nodes[i] is not None:
+        if i>=count or nodes[i] is not None:
             raise ValueError('Invalid OME hierarchy')
         p=tree+48+180*i
         origin=parent+vector(data,p+60)
-        nodes[i]=origin,integer(data,p+32)
+        name=data[p+4:p+32].split(b'\0',1)[0].lower()
+        nodes[i]=origin,integer(data,p+32),name
         todo.extend([(integer(data,p+132),parent),(integer(data,p+124),origin)])
+    if None in nodes:
+        raise ValueError('Incomplete OME hierarchy')
+    return nodes
+
+def item_grip(data,recipe):
+    """Keep the original hand pivot in the same local space as the imported mesh."""
+    nodes=model_nodes(data,data.find(b'3DITOR v2.0 OBJC'))
+    positions={name:origin for origin,_,name in nodes}
+    origin=positions.get(b'armem',positions.get(b'arme',nodes[0][0]))
+    return (origin+recipe['offset']).tolist()
+
+def geometry(data,key,recipe,sizes):
+    """Rebuild the mesh from OME parts. Apply rig-specific seams and winding."""
+    materials,_,tree,shared=layout(data)
+    parts=[m.start() for m in re.finditer(b'3DITOR v2.0 ATOM',data)]
+    nodes=model_nodes(data,tree)
     vertices,faces=[],[]
-    for origin,part in nodes:
+    for origin,part,_ in nodes:
         if part<0:
             continue
         block=parts[part]

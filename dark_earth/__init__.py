@@ -1,5 +1,5 @@
 bl_info = {"name":"Dark Earth Studio", "author":"ArkhanLight",
-           "version":(1,0,2), "blender":(5,3,0), "category":"Animation",
+           "version":(1,1,0), "blender":(5,3,0), "category":"Animation",
            "description":"Browse and drop packed assets, pose the cast, and import CAN motion",
            "location":"3D View > Sidebar > Dark Earth Studio"}
 import bpy
@@ -7,10 +7,10 @@ from bpy.app.handlers import persistent
 from bpy.props import StringProperty, BoolProperty, IntProperty, EnumProperty, PointerProperty
 from pathlib import Path
 from functools import lru_cache
-import math, json, os
+import math, json, os, textwrap
 from . import rig_controls as rig
 from . import motions as mo
-from . import cameras, setup, updates, guardians
+from . import cameras, setup, updates, guardians, equipment, shoulders, feet, item_frames
 
 HERE=Path(__file__).parent
 LIB=None
@@ -67,7 +67,8 @@ ASSET_TEXT={k:asset_words(cat,k,label) for cat,k,n,label in CATALOG}
 @lru_cache(maxsize=64)
 def find_assets(cat,subset,query):
     words=normalized(query).split()
-    return tuple(k for group,k,ob,label in CATALOG if group==cat and
+    # Keep Zed's on-character copy in the library for existing scenes.
+    return tuple(k for group,k,ob,label in CATALOG if group==cat and k!='OB68' and
                  (subset=='All' or GROUPS[k]==subset) and all(t in ASSET_TEXT[k] for t in words))
 
 class DE_PG_card(bpy.types.PropertyGroup):
@@ -127,6 +128,8 @@ class DE_PG_browser(bpy.types.PropertyGroup):
 def attach_skin(r,collection):
     m=r.get('DE skin')
     if not m or m.parent!=r:return
+    shoulders=r.data.collections.get('Shoulders')
+    if shoulders:shoulders.is_visible=True
     if m.name not in collection.objects:collection.objects.link(m)
     # Native drag can link widget dependencies as regular scene objects.
     # Limit cleanup to this imported rig's own unshared widget objects.
@@ -165,6 +168,11 @@ def append_asset(context,slug,position):
             raise RuntimeError('Skin has no matching armature')
         parts.append(m)
     if ob.asset_data:ob.asset_clear()
+    if cat=='I':
+        item_frames.place(ob)
+        if name!=label:
+            ob.name=label
+            ob['Catalog name']=name_of(slug)
     if cat=='B':cameras.orient(ob)
     ob.location=position
     sp=context.space_data
@@ -174,6 +182,9 @@ def append_asset(context,slug,position):
         if not sp.show_object_viewport_mesh:sp.show_object_viewport_mesh=True
         if sp.shading.type=='SOLID' and sp.shading.color_type=='MATERIAL':sp.shading.color_type='TEXTURE'
     context.view_layer.update()
+    if cat=='C':
+        shoulders.setup(context,ob)
+        feet.fit(ob)
     return ob
 
 def ground_offset(o):
@@ -371,14 +382,19 @@ def caption(key,detail=False):
         return (display,source+'   ·   '+GROUPS[key] if source!=display else GROUPS[key])
     title=name_of(key)
     if detail:return title,key+'   ·   '+GROUPS[key]
-    if cat=='I' and '_IM' in key:return key.replace('_',' '),''
+    if cat=='I':
+        # The two inventory name files serve different purposes. Use the
+        # complete OBJDESCR name here, including the owner and any qualifier.
+        if '_IM' in key:title=title.split(' · ',1)[-1]
+        return key+' '+title,''
     short=title.split(' · ')[0]
-    if len(key)>5:return short,''
-    if cat=='I' and len(short)>12:
-        for word in ('Thunderbolt','Ammunition','Flask','Uniform','Halberd','Saber','Key','Ax','Helmet','Valve','Crystal','Flail','Potion','Dagger','Plate','Weapon','Knife','Spear','Coin','Sword','Cleaver','Tube','Pestle','Handle','Flame-thrower','Diagram','Document','Breastplate','Bird'):
-            if word.lower() in short.lower().replace('battle-ax','battle ax').split():
-                short=word;break
-    return key+' '+short,''
+    return (short if len(key)>5 else key+' '+short),''
+
+def item_lines(key,width,details):
+    # Wrap in the available tile, never replace an owner's name by a noun.
+    title=caption(key,details)[0]
+    return textwrap.wrap(title,width=max(10,int((width-22)/6.7)),
+                         break_long_words=False,break_on_hyphens=False)
 
 # Give each visible tile its own Blender hit area. Layout is driven by the
 # preview and caption. There are no per-column rows or filters to resize.
@@ -404,28 +420,37 @@ def gallery(layout,c,st):
     state['limit']=limit
     state['count']=count
     state['tiles']={}
+    state['labels']={}
+    usable=max(100.,c.region.width/c.preferences.system.ui_scale-62.)
     if limit:
         # Blender stretches ui_units_x in a row. Reserve a constant track in
         # UI pixels, accounting for the N-panel margins, tabs and column gap.
-        width=c.region.width/c.preferences.system.ui_scale
-        usable=max(100.,width-62.)
         split=layout.split(factor=1.-23./usable,align=False)
         grid=split.column(align=False)
         scroll=split.column(align=True)
     else:grid=layout.column(align=False)
+    width=usable-(23 if limit else 0)
+    if st.details:width*=.64
+    elif st.total>1:width=(width-8)/2
+    height=-.70
     for i in range(count):
         if i:grid.separator(factor=1.4)
         r=grid.split(factor=.5,align=False) if not st.details and st.total>1 else grid.row()
         card=st.cards[state['start']+i]
+        rows=1
         for j,key in enumerate((card.left,card.right)):
             if not key:
                 if not st.details and st.total>1:r.column().separator(factor=.1)
                 break
             name='tile'+str(2*i+j)
             state['tiles'][name]=key
+            if st.category=='I':
+                labels=item_lines(key,width,st.details)
+                state['labels'][name]=labels
+                rows=max(rows,len(labels))
             tile(r,st,name)
+        height+=max(3.65,1.8+rows*.96) if st.details else 6.30+(rows-1)*.86
     if limit:
-        height=(3.65 if st.details else 6.30)*count-.70
         size=max(.85,height*count/len(st.cards))
         state['travel']=height-size
         state['thumb']=size
@@ -461,14 +486,28 @@ class DE_UL_tile(bpy.types.UIList):
             preview(line(split,3.05))
             meta=split.column(align=True)
             title,sub=caption(key,True)
-            caption_line(line(meta,1.15),title)
+            for text in state['labels'].get(self.list_id,[title]):
+                caption_line(line(meta,.96),text)
+            if data.category=='I':sub=key+' · '+GROUPS[key]
             hint=line(meta,1.1);hint.active=False;hint.label(text=sub)
         else:
             preview(line(col,4.75))
-            label=line(col,.96);label.alignment='CENTER'
-            caption_line(label,caption(key)[0])
+            for i,text in enumerate(state['labels'].get(self.list_id,[caption(key)[0]])):
+                label=line(col,.86 if i else .96);label.alignment='CENTER'
+                caption_line(label,text)
     def draw_filter(self,c,layout):
         pass
+
+class DE_PT_updates(bpy.types.Panel):
+    bl_label='Updates'
+    bl_space_type='VIEW_3D'
+    bl_region_type='UI'
+    bl_category=bl_info['name']
+    bl_order=0
+    @classmethod
+    def poll(cls,c):return c.mode=='OBJECT'
+    def draw(self,c):
+        updates.draw(self.layout, compact=True)
 
 class DE_PT_assets(bpy.types.Panel):
     bl_label='Asset browser'
@@ -489,7 +528,7 @@ class DE_PT_assets(bpy.types.Panel):
         if not setup.current or setup.job or setup.show_settings:
             setup.draw(layout)
             return
-        updates.draw(layout, compact=True)
+        equipment.draw(layout, c)
         cat=st.category
         col=layout.column(align=True)
         for group in ('CI','TB'):
@@ -626,7 +665,7 @@ class DE_OT_tile(bpy.types.Operator):
         if event.type=='LEFTMOUSE' and event.value=='RELEASE':return {'FINISHED'}
         return {'RUNNING_MODAL'}
 
-CLASSES=(setup.DE_OT_settings,updates.DE_OT_check_updates,setup.DE_OT_setup,setup.DE_OT_cancel_setup,setup.DE_Preferences,DE_OT_tile,DE_PG_card,DE_PG_browser,DE_OT_drop,DE_OT_boot,DE_OT_page,DE_OT_motion,cameras.DE_OT_camera,DE_OT_clear_search,DE_UL_tile,DE_PT_assets,DE_PT_clips)
+CLASSES=(setup.DE_OT_settings,updates.DE_OT_check_updates,setup.DE_OT_setup,setup.DE_OT_cancel_setup,setup.DE_Preferences,DE_OT_tile,DE_PG_card,DE_PG_browser,DE_OT_drop,DE_OT_boot,DE_OT_page,DE_OT_motion,cameras.DE_OT_camera,DE_OT_clear_search,DE_UL_tile,DE_PT_updates,DE_PT_assets,DE_PT_clips)
 
 @persistent
 def init_cards(_):
@@ -650,6 +689,9 @@ def register():
     bpy.types.WindowManager.de_studio=PointerProperty(type=DE_PG_browser)
     updates.start(bl_info['version'])
     setup.start(use_library)
+    equipment.register()
+    shoulders.register()
+    feet.register()
     rig.register()
     bpy.app.handlers.load_post.append(init_cards)
     init_cards(None)
@@ -669,6 +711,9 @@ def unregister():
     _views.clear()
     if init_cards in bpy.app.handlers.load_post:bpy.app.handlers.load_post.remove(init_cards)
     rig.unregister()
+    feet.unregister()
+    shoulders.unregister()
+    equipment.unregister()
     del bpy.types.WindowManager.de_studio
     for cls in reversed(CLASSES):bpy.utils.unregister_class(cls)
     if ICONS is not None:

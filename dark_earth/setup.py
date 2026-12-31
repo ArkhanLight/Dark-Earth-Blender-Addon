@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import textwrap
+from .item_frames import PREVIEW_MARKER
 
 HERE=Path(__file__).parent
 VERSION=1
@@ -15,6 +16,7 @@ show_settings=False
 game=''
 error=''
 job=None
+preview_job=None
 callback=None
 progress=('Checking game files',0.)
 
@@ -32,6 +34,49 @@ def redraw():
         for area in window.screen.areas:
             if area.type in {'VIEW_3D','PREFERENCES'}:
                 area.tag_redraw()
+
+def refresh_previews(folder):
+    """Keep the original icons available while upgrading an older library."""
+    global preview_job
+    if preview_job or (folder/'previews'/PREVIEW_MARKER).is_file():
+        return
+    command=[bpy.app.binary_path,'--background','--factory-startup','--disable-autoexec',
+             '--offline-mode','--python-exit-code','1','--python',str(HERE/'build_library.py'),
+             '--','--item-previews',str(folder)]
+    try:
+        with (folder/'item-previews.log').open('wb') as log:
+            proc=subprocess.Popen(command,stdout=log,stderr=subprocess.STDOUT,
+                        creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    except OSError as exc:
+        print('Dark Earth Studio could not refresh item previews',exc)
+        return
+    preview_job=proc,folder
+    bpy.app.timers.register(poll_previews,first_interval=.5,persistent=True)
+
+def poll_previews():
+    global preview_job
+    proc,folder=preview_job
+    if proc.poll() is None:
+        return .5
+    preview_job=None
+    if proc.returncode:
+        print('Dark Earth Studio preview refresh failed. See',folder/'item-previews.log')
+    elif current==folder:
+        from . import ICONS
+        ICONS.clear()
+        redraw()
+    return None
+
+def stop_previews():
+    global preview_job
+    if bpy.app.timers.is_registered(poll_previews):
+        bpy.app.timers.unregister(poll_previews)
+    if preview_job:
+        proc,_=preview_job
+        preview_job=None
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait()
 
 def start(on_ready):
     global current,game,error,callback,show_settings
@@ -52,6 +97,8 @@ def start(on_ready):
         validate(folder)
         callback(folder)
         current=folder
+        if not bpy.app.background:
+            refresh_previews(folder)
     except (ValueError,TypeError,KeyError,OSError) as exc:
         error=str(exc)
 
@@ -102,6 +149,7 @@ def poll():
         callback(stage)
         temp.replace(settings)
         old=current
+        stop_previews()
         current,game=stage,source
         show_settings=False
         if old and old!=stage and old.parent==config() and old.name.startswith('library_') and (old/'progress.json').is_file():
@@ -120,6 +168,7 @@ def poll():
 
 def cancel():
     global job
+    stop_previews()
     if bpy.app.timers.is_registered(poll):
         bpy.app.timers.unregister(poll)
     if job:
@@ -131,8 +180,6 @@ def cancel():
         shutil.rmtree(stage,ignore_errors=True)
 
 def draw(layout):
-    from . import updates
-    updates.draw(layout, compact=bool(job))
     if job:
         label,value=progress
         layout.label(text='Building the local library',icon='TIME')
@@ -159,7 +206,7 @@ def draw(layout):
 class DE_OT_settings(bpy.types.Operator):
     bl_idname='de.settings'
     bl_label='Settings'
-    bl_description='Switch between assets and the game folder and update settings'
+    bl_description='Switch between assets and game folder settings'
     def execute(self,context):
         global show_settings
         show_settings=not show_settings
@@ -202,4 +249,6 @@ class DE_OT_cancel_setup(bpy.types.Operator):
 class DE_Preferences(bpy.types.AddonPreferences):
     bl_idname=__package__
     def draw(self,context):
+        from . import updates
+        updates.draw(self.layout, compact=bool(job))
         draw(self.layout)

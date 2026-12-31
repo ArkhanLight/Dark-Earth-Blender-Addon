@@ -1,4 +1,4 @@
-# Dark Earth Studio 1.0.2
+# Dark Earth Studio 1.1.0
 
 A Blender add-on for exploring, posing and animating the cast of *Dark Earth* (1997). Drag a character into a scene, apply a motion, then frame the shot with a matching background and camera.
 
@@ -30,7 +30,7 @@ Select a screenshot to see the controls at full size.
 
 ## Updating
 
-Click **Check for updates** at the top of **Assets** or **Settings** to check GitHub and automatically install a newer stable release. The button is also in Add-ons preferences. Blender needs **Allow Online Access** enabled for this action. There are no scheduled checks.
+In Object Mode, open **Updates** above **Asset browser** and click **Check for updates** to check GitHub and automatically install a newer stable release. The button is also in Add-ons preferences. Blender needs **Allow Online Access** enabled for this action. There are no scheduled checks.
 
 The updater checks the release ZIP against GitHub's SHA-256 digest and checks Blender compatibility before installation. It backs up the old add-on as `previous-addon.zip` in the local configuration folder. Save your work and restart Blender to activate an installed update. Your game folder setting and local library carry over.
 
@@ -39,12 +39,16 @@ The updater checks the release ZIP against GitHub's SHA-256 digest and checks Bl
 | Browser | With a complete game installation |
 | --- | --- |
 | Characters | 103 rigs spanning 84 humans, 5 animals and 14 creatures, including P03 |
-| Items | 119 weapons, props, doors and other objects |
+| Items | 118 browsable weapons, props, doors and other objects |
 | Textures | 1,240 sheets, portraits, video stills and other image planes |
 | Backgrounds | 407 scenes with matching perspective cameras |
 | Animations | 5,855 selectable clips with editable keyframes |
 
-- **Posing** · Switch between FK and IK while matching the pose. Optional shoulder controls start hidden. P92's tail starts in FK with four rotation rings. Switch to IK for a movable tip.
+- **Hand equipment** · In Object Mode, select a character and an item together. Choose a hand in the Asset browser to equip it. Switch hands, swap two items or detach one in place. Turn on **Key hand changes** to animate pickups, releases and handoffs.
+- **Item placement** · Browse full item names and clearer previews. New drops sit on the ground with their own orientation. Weapons and doors keep their original pivots. Other objects rotate around their centers.
+- **Posing** · Use the FK and IK buttons to switch while matching the pose. Foot controls fit each boot or claw individually. Shoulder controls start visible on supported rigs. P92's tail starts in FK with four rotation rings. Switch to IK for a movable tip.
+- **Physics** · Adjust hair, tail or clothing motion in Rig controls. Each slider starts at 0% and reaches full motion at 100%. Your original keyframes stay intact.
+- **Body contact** · Enable **Hair collision** or **Clothing collision** under its strength slider to reduce clipping against the character’s body. No baking is needed. Tight bends and attachment seams can still intersect.
 - **Guardian boots** · P52, P54 and P55 use the matching boot material from P50 on their shins. Select **Rig controls → Restore original shins** for the game materials, or **Use Guardian boots** to reapply the correction.
 - **Animation** · Search by actor, clip ID or motion type. Clear **Selected character only** to transfer a clip using shared bones. Use **Restore pose** to return to the previous action and rig settings.
 - **Cameras** · Drop a background to create its camera. Select **Set background & camera** for a fitted 4:3 shot. The background is a flat plate. Three camera matches use a substitute or an estimate.

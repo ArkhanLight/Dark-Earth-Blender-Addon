@@ -1,7 +1,10 @@
 """Software thumbnails for the local library. No GPU or active viewport required."""
 import numpy as np
-from math import sin,cos
-from formats import png
+from math import sin,cos,radians
+if __package__:
+    from .formats import png
+else:
+    from formats import png
 
 def small(pixels, palette):
     h,w=pixels.shape[:2]
@@ -10,15 +13,20 @@ def small(pixels, palette):
     cols=np.linspace(0,w-1,max(1,round(w*scale))).astype(int)
     return png(pixels[rows[:,None],cols],palette)
 
-def model(points,polys,images,rotation,character):
+def model(points,polys,images,rotation,character,view=None):
     # Front three-quarter orthographic view, with a CPU depth buffer.
-    side=176
-    margin=7
+    scale=2 if view else 1
+    side=176*scale
+    margin=7*scale
     yaw=.13 if character else .22
     pitch=.06 if character else .21
+    roll=0
+    if view:
+        yaw,pitch,roll=map(radians,view)
     right=np.array([cos(yaw),sin(yaw),0])
     eye=np.array([sin(yaw)*cos(pitch),-cos(yaw)*cos(pitch),sin(pitch)])
-    axes=np.stack([right,np.cross(right,eye),eye],axis=1)
+    down=np.cross(right,eye)
+    axes=np.stack([right*cos(roll)-down*sin(roll),right*sin(roll)+down*cos(roll),eye],axis=1)
     xyz=np.array(points)@np.array(rotation).T@axes
     xyz-=(xyz.max(axis=0)+xyz.min(axis=0))/2
     xyz*=(side-2*margin)/max(.00001,np.ptp(xyz,axis=0)[:2].max())
@@ -60,4 +68,14 @@ def model(points,polys,images,rotation,character):
             target=frame[y0:y1+1,x0:x1+1]
             target[mask,:3]=np.clip(colors*value,0,255)
             target[mask,3]=255
+    if scale==2:
+        # Keep thin blades legible. Average coverage separately so transparent
+        # pixels don't darken the edges of the silhouette.
+        samples=frame.reshape(176,2,176,2,4).sum(axis=(1,3),dtype=np.uint16)
+        coverage=samples[:,:,3:]//255
+        frame=np.empty((176,176,4),np.uint8)
+        # Lift shadow detail on dark metal against Blender's dark sidebar.
+        rgb=samples[:,:,:3]//np.maximum(1,coverage)
+        frame[:,:,:3]=np.rint(255*(rgb/255.)**.72)
+        frame[:,:,3]=(samples[:,:,3]+2)//4
     return png(frame)

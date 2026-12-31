@@ -19,7 +19,9 @@ MAX_SIZE = 32 * 1024 * 1024
 REQUIRED = {'__init__.py', 'setup.py', 'rig_controls.py', 'motions.py',
             'cameras.py', 'build_library.py', 'formats.py', 'thumbnails.py',
             'bindings.json', 'catalog.json', 'boot.json', 'cameras.json',
-            'groups.json', 'controls.blend', 'updater.py', 'updates.py', 'guardians.py'}
+            'groups.json', 'controls.blend', 'updater.py', 'updates.py', 'guardians.py',
+            'equipment.py', 'shoulders.py', 'feet.py', 'follow.py', 'contact.py',
+            'item_frames.py', 'item_fits.json'}
 
 
 def version(text):

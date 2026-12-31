@@ -1,8 +1,10 @@
 # Dark Earth character controls. Run this text once for the optional sidebar.
-# The armatures, custom shapes and blend sliders work without this panel.
+# The armatures and custom shapes work without this panel.
 bl_info = {"name":"Dark Earth Rig Controls", "version":(1,0,0), "blender":(5,3,0),
            "category":"Animation", "location":"3D View > Sidebar > Dark Earth Studio > Rig controls"}
 import bpy
+if __package__:
+    from . import shoulders, follow
 from mathutils import Vector, Quaternion
 from math import atan2, cos, sin
 def _controls(bones):
@@ -72,6 +74,81 @@ def _match(context,rig,label,to_ik):
             _sync(context,rig)
     return (top,mid,end,wing or goal,pole)
 
+def _restore_links(context,rig,links,saved):
+    for b,mat in zip(links,saved):
+        b.matrix=mat
+        b.location=(0,0,0)
+        _sync(context,rig)
+        if __package__ and rig.de_follow_strength and follow.FOLLOW in b.constraints:
+            # FK restores tail physics. Remove its current contribution
+            # from the matched key so the visible bend isn't added twice.
+            delta=b.matrix.to_quaternion().inverted() @ mat.to_quaternion()
+            b.matrix=mat @ delta.to_matrix().to_4x4()
+            b.location=(0,0,0)
+            _sync(context,rig)
+
+def _match_snake(context,rig,label,to_ik):
+    """P91 has two linked IK targets for each half of its body."""
+    bones=rig.pose.bones
+    board=_controls(bones)
+    if label=='Body':
+        names=('Spine.01','Spine.02','Chest','Neck','Head')
+        targets=('IK.Coil','IK.Head')
+    else:
+        names=('Thigh.R','Shin.R','Foot.R','Toe.R')
+        targets=('IK.Foot.R','IK.Tip','Pole.Knee.R')
+    links=[bones[n] for n in names]
+    goals=[bones[n] for n in targets]
+    saved=[b.matrix.copy() for b in links]
+    if not to_ik:
+        board['IK '+label]=0.
+        _sync(context,rig)
+        _restore_links(context,rig,links,saved)
+    elif label=='Body':
+        coil,head=goals
+        m=coil.matrix.copy()
+        m.translation=saved[2].translation
+        coil.matrix=m
+        _sync(context,rig)
+        head.matrix=saved[-1]
+        board['IK Body']=1.
+        _sync(context,rig)
+    else:
+        # The tip target is parented to the base. Place its parent first.
+        base,tip,_=goals
+        end=links[-1].tail.copy()
+        base.matrix=saved[2]
+        _sync(context,rig)
+        m=tip.matrix.copy()
+        m.translation=end
+        tip.matrix=m
+        _sync(context,rig)
+        _match(context,rig,label,True)
+    return links+goals,goals[1] if to_ik else links[0]
+
+
+def _key_switch(board,name,frame,old):
+    """Key a hard switch while retaining other, previously authored keys."""
+    path='["'+name+'"]'
+    board.keyframe_insert(data_path=path,frame=frame,group=board.name)
+    ad=board.id_data.animation_data
+    if not ad or not ad.action or not ad.action_slot:return
+    for layer in ad.action.layers:
+        for strip in layer.strips:
+            bag=strip.channelbag(ad.action_slot)
+            if not bag:continue
+            curve=bag.fcurves.find(board.path_from_id(path))
+            if not curve:continue
+            points=curve.keyframe_points
+            if len(points)==1:
+                points.insert(frame-1,old)
+            for point in reversed(points):
+                if point.co.x>frame+.001:continue
+                point.interpolation='CONSTANT'
+                if point.co.x<frame-.001:break
+            curve.update()
+
+
 def _match_tail(context,rig,to_ik):
     """Match P92 at the visible tip, including the bend of all four links."""
     bones=rig.pose.bones
@@ -95,10 +172,7 @@ def _match_tail(context,rig,to_ik):
         board['IK Tail']=1.
         _sync(context,rig)
     else:
-        for b,mat in zip(tail,saved):
-            b.matrix=mat
-            b.location=(0,0,0)
-            _sync(context,rig)
+        _restore_links(context,rig,tail,saved)
     return tail+chain+[goal],goal if to_ik else tail[0]
 
 def _actor(context):
@@ -127,9 +201,12 @@ class DE_CAST_OT_limb_mode(bpy.types.Operator):
             return {'CANCELLED'}
         board=_controls(r.pose.bones)
         name='IK '+self.limb
-        if name not in board or board[name]==float(self.ik):
+        if not board or name not in board or board[name]==float(self.ik):
             return {'CANCELLED'}
-        if self.limb=='Tail':
+        old=board[name]
+        if 'IK Body' in board:
+            keyed,focus=_match_snake(context,r,self.limb,self.ik)
+        elif self.limb=='Tail':
             keyed,focus=_match_tail(context,r,self.ik)
         else:
             a,b,c,t,p=_match(context,r,self.limb,self.ik)
@@ -139,7 +216,7 @@ class DE_CAST_OT_limb_mode(bpy.types.Operator):
             for pb in keyed:
                 for key in _keys(pb):
                     pb.keyframe_insert(data_path=key,group=pb.name)
-            board.keyframe_insert(data_path='["'+name+'"]',group=board.name)
+            _key_switch(board,name,context.scene.frame_current_final,old)
         for bone in r.pose.bones:
             bone.select=False
         focus.select=True
@@ -185,9 +262,24 @@ class DE_CAST_OT_focus(bpy.types.Operator):
                 rig.data.bones.active=control.bone
         return {'FINISHED'}
 
+class DE_CAST_OT_shoulders(bpy.types.Operator):
+    bl_idname="de_cast.shoulders"
+    bl_label="Update shoulder controls"
+    bl_description="Add collarbone arcs to this earlier rig and protect the neckline"
+    bl_options={'UNDO'}
+
+    def execute(self, context):
+        rig = _actor(context)
+        if not rig or context.mode != 'OBJECT' or not shoulders.available(rig):
+            return {'CANCELLED'}
+        shoulders.setup(context, rig)
+        if 'MCH.Clavicle.L' not in rig.pose.bones:
+            self.report({'WARNING'}, 'Use a visible, selectable, single-user character with the original shoulder controls.')
+            return {'CANCELLED'}
+        return {'FINISHED'}
+
 def _limb_text(r,lab,text):
     if lab=='Tail':return 'Tail'
-    if r.get('Asset ID')=='P91':return 'Tail'
     if r.get('Asset ID')=='P92':
         return ('L ' if lab.endswith('.L') else 'R ')+('wing' if lab.startswith('Leg') else 'front fin')
     return text
@@ -220,17 +312,18 @@ class DE_PT_cast_controls(bpy.types.Panel):
         row.scale_y=1.28
         row.operator("de_cast.focus",text="Object Mode" if pose else "Pose",icon='OBJECT_DATA' if pose else 'POSE_HLT').action='OBJECT' if pose else 'POSE'
         row.operator("de_cast.focus",text="Exit solo" if solo else "Pose solo",icon='HIDE_OFF' if solo else 'VIEWZOOM').action='GRID' if solo else 'SOLO'
+        if __package__:
+            if not pose and shoulders.available(r):
+                box.operator('de_cast.shoulders',icon='ARMATURE_DATA')
+            follow.draw(box,r)
         if not pose:return
         board=_controls(r.pose.bones)
-        if board and "IK Body" in board:
-            box.prop(board,'["IK Body"]',text="Spine & head   FK / IK",slider=True)
-            box.prop(board,'["IK Leg.R"]',text="Tail   FK / IK",slider=True)
-            box.label(text="G    Move a coil, head or tip")
-            box.label(text="R    Turn the head")
-        elif board:
+        if board:
             box.separator()
-            box.label(text="Switch and match pose")
-            rows=[('Arm.L','Left arm'),('Arm.R','Right arm'),('Leg.L','Left leg'),('Leg.R','Right leg')]
+            if 'IK Body' in board:
+                rows=[('Body','Spine & head'),('Leg.R','Tail')]
+            else:
+                rows=[('Arm.L','Left arm'),('Arm.R','Right arm'),('Leg.L','Left leg'),('Leg.R','Right leg')]
             if 'IK Tail' in board:rows.append(('Tail','Tail'))
             for lab,txt in rows:
                 name='IK '+lab
@@ -246,14 +339,6 @@ class DE_PT_cast_controls(bpy.types.Panel):
                     op=group.operator('de_cast.limb_mode',text='IK' if on else 'FK',depress=value==float(on))
                     op.ik=on
                     op.limb=lab
-            box.separator()
-            header,panel=box.panel("de_cast_blends",default_closed=True)
-            header.label(text="Blend FK to IK")
-            if panel:
-                for lab,txt in rows:
-                    name='IK '+lab
-                    txt=_limb_text(r,lab,txt)
-                    if name in board:panel.prop(board,'["'+name+'"]',text=txt,slider=True)
         else:
             box.label(text="R    Rotate body or limbs")
         header,panel=box.panel("de_cast_display",default_closed=True)
@@ -264,14 +349,16 @@ class DE_PT_cast_controls(bpy.types.Panel):
                 panel.prop(layer,'is_visible',text=layer.name)
             panel.prop(r,'show_in_front',text="In front of mesh")
 
-_classes=(DE_CAST_OT_limb_mode,DE_CAST_OT_focus,DE_PT_cast_controls)
+_classes=(DE_CAST_OT_limb_mode,DE_CAST_OT_focus,DE_CAST_OT_shoulders,DE_PT_cast_controls)
 def register():
     if __name__=="__main__" and hasattr(bpy.types,'DE_PT_assets'):return
+    if __package__:follow.register()
     for cls in reversed(_classes):
         old=getattr(bpy.types,cls.__name__,None)
         if old:bpy.utils.unregister_class(old)
     for cls in _classes:bpy.utils.register_class(cls)
 def unregister():
+    if __package__:follow.unregister()
     for cls in reversed(_classes):bpy.utils.unregister_class(cls)
 if __name__=="__main__":
     register()

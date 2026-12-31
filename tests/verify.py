@@ -3,6 +3,7 @@
 Run from the checkout with blender --background --factory-startup --python-exit-code 1 --python tests/verify.py
 """
 from pathlib import Path
+import re
 import sys
 import bpy
 import addon_utils
@@ -13,12 +14,15 @@ root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root))
 de=addon_utils.enable('dark_earth',default_set=True)
 assert Path(de.__file__).resolve().parent==root/'dark_earth'
-for panel in (de.DE_PT_assets, de.DE_PT_clips, de.rig.DE_PT_cast_controls):
+for panel in (de.DE_PT_updates, de.DE_PT_assets, de.DE_PT_clips, de.rig.DE_PT_cast_controls):
     assert panel.bl_category==de.bl_info['name']=='Dark Earth Studio'
+assert de.DE_PT_updates.bl_label=='Updates'
+assert de.DE_PT_updates.bl_order < de.DE_PT_assets.bl_order
+assert de.DE_PT_updates.poll(bpy.context)
 assert de.setup.current, 'Build the local library in Blender first.'
 ctx=bpy.context
 st=ctx.window_manager.de_studio
-for category,total in zip('CITB',[103,119,1240,407]):
+for category,total in zip('CITB',[103,118,1240,407]):
     st.category=category
     keys=de.find_assets(category,'All','')
     assert st.total==len(keys)==total
@@ -29,6 +33,22 @@ assert [len(de.find_assets('C', group, '')) for group in ('Humans','Animals','Cr
 assert de.find_assets('C','Creatures','P03')==('P03',)
 assert not de.find_assets('C','Humans','P03')
 assert 'P03' in de.find_assets('C','All','Arkhan')
+assert de.find_assets('I','Weapons','zed thunderbolt')==('OB35',)
+assert de.find_assets('I','All','OB68')==()
+assert de.name_of('OB68')=="Zed's Thunderbolt (on Zed)"
+assert de.caption('OB35')[0]=="OB35 Zed's Thunderbolt"
+assert de.caption('OB66')[0]=="OB66 Lory's Thunderbolt"
+assert de.caption('OBCHAR')[0]=='OBCHAR Cart'
+for k in de.find_assets('I','All',''):
+    for width in (92,134,300):
+        for details in (False,True):
+            assert ' '.join(de.item_lines(k,width,details))==de.caption(k,details)[0]
+descriptions=Path(de.setup.game)/'datas/dialogue/us/OBJDESCR.TXT'
+if descriptions.is_file():
+    names={int(n):text.strip() for n,text in re.findall(
+        r'^@(\d+)\n([^\n]+)',descriptions.read_text('cp1252'),re.M)}
+    for i in range(1,100):
+        assert de.name_of(f'OB{i:02}')==names[i],i
 assert len(de.mo.CLIPS)==5855
 for clip in de.mo.CLIPS:
     assert len(list(de.mo.read_clip(clip)))==clip[2]
@@ -78,22 +98,61 @@ def mesh():
     return [v.co.copy() for v in ob.data.vertices]
 
 switches=0
-for row in de.mo.CLIPS:
-    if row[0]!='P92':
-        continue
-    de.mo.apply(rig,ctx.scene,row,fit=True,floor=True)
-    assert not rig.animation_data.action['Ground contact']
-    for frame in range(1,ctx.scene.frame_end+1):
-        ctx.scene.frame_set(frame)
-        for ik in (True,False):
-            points=mesh()
-            assert 'FINISHED' in bpy.ops.de_cast.limb_mode(limb='Tail',ik=ik)
-            ctx.view_layer.update()
-            assert board['IK Tail']==float(ik) and bones['IK.Tail'].hide!=ik
-            assert max((a-b).length for a,b in zip(points,mesh(),strict=True))<.0004
-            switches+=1
-    de.mo.restore(rig,ctx.scene)
-    ctx.view_layer.update()
-    assert board['IK Tail']==0.
+for strength in (0,50,100):
+    rig.de_follow_strength=strength
+    for row in de.mo.CLIPS:
+        if row[0]!='P92':
+            continue
+        de.mo.apply(rig,ctx.scene,row,fit=True,floor=True)
+        assert not rig.animation_data.action['Ground contact']
+        for frame in range(1,ctx.scene.frame_end+1):
+            ctx.scene.frame_set(frame)
+            for ik in (True,False):
+                points=mesh()
+                assert 'FINISHED' in bpy.ops.de_cast.limb_mode(limb='Tail',ik=ik)
+                ctx.view_layer.update()
+                assert board['IK Tail']==float(ik) and bones['IK.Tail'].hide!=ik
+                assert max((a-b).length for a,b in zip(points,mesh(),strict=True))<.0004
+                switches+=1
+        de.mo.restore(rig,ctx.scene)
+        ctx.view_layer.update()
+        assert board['IK Tail']==0.
 assert switches>0
 print(f'Validated local library and {switches} matched P92 switches.')
+
+# The snake uses two targets for each half of its body. Both button rows
+# must match the evaluated pose without a tail physics overlay.
+bpy.ops.object.mode_set(mode='OBJECT')
+bpy.ops.object.select_all(action='DESELECT')
+rig=append('P91')
+skin=rig['DE skin']
+board=rig.pose.bones['Root']
+rig.select_set(True)
+ctx.view_layer.objects.active=rig
+bpy.ops.object.mode_set(mode='POSE')
+assert not de.rig.follow.parts(rig) and not rig.de_follow_strength
+switches=0
+for row in de.mo.CLIPS:
+    if row[0]!='P91':
+        continue
+    de.mo.apply(rig,ctx.scene,row)
+    for frame in range(1,ctx.scene.frame_end+1):
+        ctx.scene.frame_set(frame)
+        for limb in ('Body','Leg.R'):
+            for ik in (True,False):
+                points=mesh()
+                assert 'FINISHED' in bpy.ops.de_cast.limb_mode(limb=limb,ik=ik)
+                ctx.view_layer.update()
+                assert board['IK '+limb]==float(ik)
+                assert max((a-b).length for a,b in zip(points,mesh(),strict=True))<.001
+                switches+=1
+    de.mo.restore(rig,ctx.scene)
+assert switches>0
+ctx.scene.tool_settings.use_keyframe_insert_auto=True
+for frame,ik in ((3,False),(8,True)):
+    ctx.scene.frame_set(frame)
+    assert 'FINISHED' in bpy.ops.de_cast.limb_mode(limb='Body',ik=ik)
+for frame in range(1,11):
+    ctx.scene.frame_set(frame)
+    assert board['IK Body']==float(frame<3 or frame>=8)
+print(f'Validated {switches} matched P91 switches and stepped mode keys.')

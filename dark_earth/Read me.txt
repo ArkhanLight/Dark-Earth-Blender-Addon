@@ -1,9 +1,9 @@
-DARK EARTH STUDIO 1.0.2  /    BLENDER 5.3
+DARK EARTH STUDIO 1.1.0  /    BLENDER 5.3
 ============================================
 
 FIRST USE
 In Blender 5.3, open Edit > Preferences > Add-ons. Use the menu at the
-top right and choose Install from Disk. Select Dark-Earth-Studio-1.0.2.zip
+top right and choose Install from Disk. Select Dark-Earth-Studio-1.1.0.zip
 without extracting it and enable Dark Earth Studio.
 
 In Object Mode, press N in the 3D Viewport and open Dark Earth Studio. Click
@@ -19,8 +19,8 @@ choose the game folder. A failed rebuild keeps the previous library.
 Click Assets in the header to return without changing the folder.
 
 UPDATES
-In Object Mode, open Dark Earth Studio and click Check for updates at the top
-of Assets or Settings. This checks GitHub and installs a newer stable
+In Object Mode, open Dark Earth Studio > Updates above Asset browser.
+Click Check for updates to check GitHub and install a newer stable
 release if available. The button also appears in Add-ons preferences.
 Enable Allow Online Access in Blender to check. There are no scheduled checks.
 The add-on verifies the GitHub checksum, package version and minimum
@@ -49,12 +49,15 @@ DRAG AN ASSET
 Hold the left mouse button on a thumbnail and drag it into the viewport.
 Release to place it. Press Esc or right-click to cancel. A character brings
 its own editable rig and mesh. Items and images rest on the ground.
+Item previews show the distinctive face of a blade, key or other prop.
+The viewing angle is separate from the drop pose. For example, the
+terra-cotta bowl opens upwards and the coin lies flat. Weapons and
+doors retain their pivots. Other items rotate about the center of their
+bounds. These adjustments apply to new drops and preserve the model scale.
 Textures stand upright. Backgrounds use their camera's orientation.
 All drops use the world floor at Z = 0. In front and side views the world
 origin sets the depth. Moving the 3D cursor has no effect on a drop.
 Use Ctrl+Z to undo a drop.
-
-Animation selection stays in the sidebar.
 
 Select the armature or its child mesh to see the animation list.
 Move the rig to position the whole character. The models keep their original
@@ -63,6 +66,44 @@ images. All packed materials have viewport roughness 1.0. The characters
 and items also use 1.0 for Principled BSDF Roughness. Dropping an asset
 switches the default Solid material color setting to Texture. Material
 Preview shows the shaders themselves.
+
+HAND EQUIPMENT
+In Object Mode, select a character's mesh or rig and Shift-click one item
+from Dark Earth Studio. Either selection order works. In the Asset browser,
+choose Equip left hand or Equip right hand. To fill the other hand, keep
+the character selected and Shift-click a second item.
+
+Select the character or an equipped item to see what the character holds.
+Switch hands moves a single item. Swap hands exchanges two items. Click
+Detach from hand beside an item to leave it at its current position.
+
+The character's wrist moves the item. The 104 handheld fits use Arkhan's
+P01 right hand as the reference. The add-on adapts the fit to the left
+hand and to other characters. Doors and scenery use a simple attachment.
+The original fingers remain rigid and some poses can still clip. You can
+move or rotate an item using Blender's usual controls. Detach and equip
+it again to apply the latest fit. Existing scene objects and animation
+keys stay as you saved them until you edit them.
+
+The attachment follows IK, FK and imported animations. For a fixed prop
+leave Key hand changes and Blender Auto Keying off. The hand becomes the
+item's parent. For a timed pickup, switch or release, stay in Object Mode.
+
+1. Select the item and character. Enable Key hand changes in Equipment
+   or turn on Blender Auto Keying. Go to the pickup frame and equip it.
+2. At a later frame, use Switch hands or Swap hands to record a change.
+3. Advance to the release frame. Choose Detach from hand. The item stays
+   at its release position. Move it and key its transforms to animate
+   what happens next. To hand it to another actor, select both of them
+   and equip it on that actor at the same or a later frame.
+
+You can also start with an equipped item and key the release first.
+The item follows the hand on earlier frames. The add-on keys Child Of
+constraints and object transforms on the item. Select the item to edit
+these keys in the Dope Sheet. For each cut, move the keys on the change
+frame and the preceding frame together. Once an actor or item has timed
+attachments, hand changes keep recording to protect the earlier poses.
+Use a local item with no other constraints, drivers or NLA tracks.
 
 BACKGROUND CAMERAS
 Drag a background onto the floor. Its camera faces the picture and moves
@@ -117,18 +158,26 @@ Choose Pose or Pose solo in Rig controls. Select a hand circle or foot and press
 G to move it, or move a diamond to change the bend. The FK and IK
 buttons match the current pose. Knees use front diamonds and elbows use
 rear diamonds. Accessories are visible on new rigs. In FK press R to rotate the joint rings.
+The IK outline follows the sole of each foot, even if the foot is raised.
+The FK ring uses the same footprint. Rotation still pivots at the ankle.
+The add-on fits the standard controls on new drops and when opening older
+scenes. Existing manual adjustments to their transforms are preserved.
 Spine.01 rotates in place like Spine.02 and Chest. Use G on Pelvis to
 move the hips. Move Root to reposition the whole rig with its IK targets.
-Auto Key inserts keys when changing a regular limb mode. The circular Root
-moves the character. It also has custom properties for the IK influences.
+With Auto Key on, switching modes keys the pose and changes FK or IK
+on the selected frame. Move the circular Root to reposition the character.
 
 New drops of all 84 humans and 12 creatures have optional shoulder
 controls. The five small animals, P91 and P92 have no shoulder controls.
-In Pose Mode, open Rig controls > Visible controls and check Shoulders.
-They start hidden. Select a curved handle above a shoulder. Press G to
-raise or lower it along the torso, or R to tilt the collarbone in front
-view or swing it forward and back in top view. Use Alt+G and Alt+R to
-clear those adjustments. Hiding the handles leaves the pose intact.
+Shoulders start visible. To hide them, open Rig controls > Visible controls
+in Pose Mode and clear Shoulders. Select a curved handle. Press G to
+shrug, reach forward, pull back or slide slightly sideways. Try a side
+view to see the arc. Use R for tilt, swing or a small roll. The inner
+collar stays close to the chest and the neck keeps its own weights.
+Use Alt+G and Alt+R to clear adjustments. Hiding the handles keeps the pose.
+On an earlier single-user rig, select it in Object Mode and choose Rig
+controls > Update shoulder controls. This changes how shoulder poses
+deform the mesh, so check existing shoulder animation after updating.
 In FK the arm follows the shoulder. In IK the hand stays on its target
 within reach. A straight arm has little room to extend, so bring the
 hand closer first if you want to hold it still through a shrug.
@@ -136,9 +185,45 @@ P63 and P66 have an upper arm on the left without a full IK chain.
 Their left shoulders work in FK. P22 starts with full IK on both
 arms. Library animations still load in FK.
 
-P91 has two continuous blend controls. Move the coil, head, tail base and
-tip with G. Rotate the head with R. The middle of the snake follows the
-pelvis control. P64 rests on his supports, letting the claws pass below zero.
+PHYSICS
+In Rig controls, move a slider above 0% to add motion. Return it to 0%
+to remove that motion. Each supported part starts at 0% on new rigs.
+The blend file remembers each setting per character. Full strength at
+100% matches 200% in the previous preview. Existing settings convert
+when the scene opens.
+
+Hair physics moves braids, strands and plumes. Clothing physics
+moves loose panels, loincloths and sleeves. For example, on P02 you can
+give the hair a strong swing while keeping the front and back panels subtle.
+Tail physics is available on P92, the rat and the fish. Use FK
+for P92's tail. Switching to IK gives the tail target priority.
+
+Drag or turn the character and the articulated parts trail the movement,
+then settle. During playback the effect samples the active Action, so
+scrubbing to the same frame repeats the motion.
+
+Enable Hair collision or Clothing collision below the corresponding
+slider to reduce clipping. Both start off and work independently of
+the sliders. Try P02 and raise a knee to see the front cloth panel lift.
+On Arkhan, hair collision also settles the ponytail nearer the collar.
+
+The add-on uses Geometry Nodes on the skin to pivot each loose piece
+away from the posed body. No baking is needed. It leaves the controls,
+game mesh and keyframes intact. Clear a collision checkbox to remove
+that part's contact modifier.
+
+Contact is approximate. Attachment seams, tight bends and fast motion can
+still clip. It checks the wearer's body only. Other strands, clothing,
+equipment, scenery and other characters do not act as collision surfaces.
+Tail physics has no collision option. Time-based physics
+requires the add-on and samples the active Action without a full NLA mix.
+
+SPECIAL RIGS
+P91 has separate FK and IK buttons for Spine & head and for Tail.
+In IK, move the coil, head, tail base and tip with G. Rotate the head
+with R. The middle of the snake follows the pelvis control. Opening an
+older preview scene removes P91's automatic tail sway and keeps its keys.
+P64 rests on his supports, letting the claws pass below zero.
 P45's right shin samples the original face atlas in the source file. The
 library uses the matching left shin by default. Switch between them with
 Restore original shin and Mirror left boot on the unedited mesh.
@@ -174,13 +259,18 @@ Asset updates apply to freshly dropped assets. Existing rigs in saved
 scenes retain their old bone positions, modifiers and vertex groups.
 
 SCOPE
-103 characters, 119 objects, 407 backgrounds and 1,240 texture/art planes.
+103 characters, 118 browsable items, 407 backgrounds and 1,240 texture/art planes.
+Numbered item names use the full English OBJDESCR.TXT entries. The browser
+shows OB35 for Zed's Thunderbolt. OB68 is the on-character copy and stays
+available to existing files. The 20 other models have descriptive labels
+or room and file IDs because they have no numbered inventory entry.
 96 CAN archives contain 5,855 records with keys. P17MAR55 and P26PRE72 are
 empty. Two records contain a single pose. P86MAR50 has two timestamps out
 of order. The importer keeps their order and separates them by 1 ms.
 Slot order follows the named game pivots. Clip descriptions are inferred.
-Actions reproduce joint poses in place. World travel, game events, sounds,
-props in the hands and gameplay logic are not part of the imported motion.
+Actions reproduce joint poses in place. World travel, game events, sounds
+and gameplay logic are not part of the imported motion. To include a prop,
+equip it separately and it will follow the hand.
 Inspect contact and accessory motion, especially when transferring a clip.
 
 SAVING
