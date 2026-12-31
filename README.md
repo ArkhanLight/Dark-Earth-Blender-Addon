@@ -1,4 +1,4 @@
-# Dark Earth Studio 1.0.1
+# Dark Earth Studio 1.0.2
 
 A Blender add-on for exploring, posing and animating the cast of *Dark Earth* (1997). Drag a character into a scene, apply a motion, then frame the shot with a matching background and camera.
 
@@ -12,7 +12,7 @@ You need **Blender 5.3** and a complete **English PC 1.1** installation of Dark 
 
 1. Download the **Dark-Earth-Studio** ZIP from the release assets. Leave it zipped.
 2. In Blender, open **Edit → Preferences → Add-ons**. Choose **Install from Disk** in the top-right menu, select the ZIP and enable **Dark Earth Studio**.
-3. In the 3D Viewport, switch to **Object Mode**, press **N** and open the **Dark Earth** tab.
+3. In the 3D Viewport, switch to **Object Mode**, press **N** and open the **Dark Earth Studio** tab.
 4. Click **Choose game folder** and select the main folder containing `persos`, `objets`, `anm` and `datas`. Keep the second disc under `Disk 2` if its files are separate.
 5. Keep Blender open while it creates your local library. You can continue working. When the thumbnails appear, drag one into the viewport.
 

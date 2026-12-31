@@ -1,7 +1,7 @@
 bl_info = {"name":"Dark Earth Studio", "author":"ArkhanLight",
-           "version":(1,0,1), "blender":(5,3,0), "category":"Animation",
+           "version":(1,0,2), "blender":(5,3,0), "category":"Animation",
            "description":"Browse and drop packed assets, pose the cast, and import CAN motion",
-           "location":"3D View > Sidebar > Dark Earth"}
+           "location":"3D View > Sidebar > Dark Earth Studio"}
 import bpy
 from bpy.app.handlers import persistent
 from bpy.props import StringProperty, BoolProperty, IntProperty, EnumProperty, PointerProperty
@@ -474,7 +474,7 @@ class DE_PT_assets(bpy.types.Panel):
     bl_label='Asset browser'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'
-    bl_category='Dark Earth'
+    bl_category=bl_info['name']
     bl_order=1
     @classmethod
     def poll(cls,c):return c.mode=='OBJECT'
@@ -530,7 +530,7 @@ class DE_PT_clips(bpy.types.Panel):
     bl_label='Animations'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'
-    bl_category='Dark Earth'
+    bl_category=bl_info['name']
     bl_order=2
     @classmethod
     def poll(cls,c):return bool(setup.current and c.mode in {'OBJECT','POSE'})

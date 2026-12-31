@@ -13,6 +13,8 @@ root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root))
 de=addon_utils.enable('dark_earth',default_set=True)
 assert Path(de.__file__).resolve().parent==root/'dark_earth'
+for panel in (de.DE_PT_assets, de.DE_PT_clips, de.rig.DE_PT_cast_controls):
+    assert panel.bl_category==de.bl_info['name']=='Dark Earth Studio'
 assert de.setup.current, 'Build the local library in Blender first.'
 ctx=bpy.context
 st=ctx.window_manager.de_studio

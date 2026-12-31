@@ -1,7 +1,7 @@
 # Dark Earth character controls. Run this text once for the optional sidebar.
 # The armatures, custom shapes and blend sliders work without this panel.
 bl_info = {"name":"Dark Earth Rig Controls", "version":(1,0,0), "blender":(5,3,0),
-           "category":"Animation", "location":"3D View > Sidebar > Rig Controls"}
+           "category":"Animation", "location":"3D View > Sidebar > Dark Earth Studio > Rig controls"}
 import bpy
 from mathutils import Vector, Quaternion
 from math import atan2, cos, sin
@@ -195,7 +195,7 @@ def _limb_text(r,lab,text):
 class DE_PT_cast_controls(bpy.types.Panel):
     bl_space_type='VIEW_3D'
     bl_region_type='UI'
-    bl_category="Dark Earth"
+    bl_category="Dark Earth Studio"
     bl_label="Rig controls"
     bl_order=3
     @classmethod
