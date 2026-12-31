@@ -22,7 +22,6 @@ The game can stay closed. Setup runs locally with Blender's bundled Python and l
 
 Select a screenshot to see the controls at full size.
 
-| Screenshot 1 | Screenshot 2 |
 |:---:|:---:|
 | [![Creature animation](docs/screenshots/creature-animation.png)](docs/screenshots/creature-animation.png) | [![Guard pose](docs/screenshots/guard-pose.png)](docs/screenshots/guard-pose.png) |
 | [![Underwater rig](docs/screenshots/underwater-rig.png)](docs/screenshots/underwater-rig.png) | [![Palace camera](docs/screenshots/palace-camera.png)](docs/screenshots/palace-camera.png) |
