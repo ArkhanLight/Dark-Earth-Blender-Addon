@@ -22,10 +22,8 @@ The game can stay closed. Setup runs locally with Blender's bundled Python and l
 
 Select a screenshot to see the controls at full size.
 
-| Play a creature’s animation | Pose the Builders’ guard |
-| :---: | :---: |
 | [![The palace hall creature with Guard 01 selected in the animation browser](docs/screenshots/creature-animation.png)](docs/screenshots/creature-animation.png) | [![The guard mid-gesture with a dialogue clip selected and IK controls for both arms and legs](docs/screenshots/guard-pose.png)](docs/screenshots/guard-pose.png) |
-| **Adjust fins, wings and tail** | **Frame a scene with the matching camera** |
+
 | [![The underwater creature with IK controls for the fins and wings and FK rings along the tail](docs/screenshots/underwater-rig.png)](docs/screenshots/underwater-rig.png) | [![Arkhan and Zed in the palace corridor with the room’s 22.12 mm camera and background thumbnails](docs/screenshots/palace-camera.png)](docs/screenshots/palace-camera.png) |
 
 ## Updating
