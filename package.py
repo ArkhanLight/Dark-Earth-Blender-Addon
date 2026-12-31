@@ -13,8 +13,8 @@ FILES=(
 def package(output=None):
     import sys
     sys.path.insert(0,str(ROOT/'dark_earth'))
-    from updater import package_info
-    version='.'.join(map(str,package_info((ROOT/'dark_earth/__init__.py').read_bytes())['version']))
+    from updater import label, package_info
+    version=label(package_info((ROOT/'dark_earth/__init__.py').read_bytes())['version'])
     if output is None:
         output=ROOT/'dist'/f'Dark-Earth-Studio-{version}.zip'
     output.parent.mkdir(exist_ok=True)

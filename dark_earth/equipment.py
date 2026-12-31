@@ -2,7 +2,7 @@
 import textwrap
 
 import bpy
-from bpy.props import BoolProperty, EnumProperty
+from bpy.props import EnumProperty
 from mathutils import Quaternion, Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
@@ -10,6 +10,7 @@ from .item_frames import FITS, IDENTITY, source_to_item
 
 SIDES = ('L', 'R')
 MARK = 'DE equipped'
+RELEASED = 'DE last released '
 
 
 def game_pivot(item):
@@ -25,12 +26,21 @@ def pivot(item):
 
 
 def orientation(item, side):
-    # The reviewed P01 fit maps source vertices relative to the contact point
-    # directly into hand space. Undo the drop rotation for both static and
-    # keyed grips. The left hand uses its own rotation, never negative scale.
-    preset = FITS[item['DE asset']].get(side, IDENTITY)
-    grip = Quaternion(preset).normalized().to_matrix()
+    # Mirror the fitted prop around its contact in the character's rest
+    # space, before wrist animation. A rotation alone cannot flip an
+    # asymmetric item. Keep the reflection in the attachment, not the mesh.
+    fit = FITS[item['DE asset']]
+    grip = Quaternion(fit.get('R', IDENTITY)).normalized().to_matrix()
+    if side == 'L' and 'palm' in fit:
+        grip = Matrix.Diagonal((-1., 1., 1.)) @ grip
     return (grip @ source_to_item(item).to_3x3().transposed()).to_4x4()
+
+
+def pickup_basis(item, before):
+    # A left-hand release bakes the reflection into the free object's
+    # scale. At pickup take only the size, so the new hand sets parity once.
+    scale = Vector(tuple(abs(n) for n in before.to_scale()))
+    return Matrix.LocRotScale(-(scale * pivot(item)), None, scale)
 
 
 def is_item(obj):
@@ -95,6 +105,38 @@ def held(actor, scene=None):
             if track and track.target == actor:
                 result[track.subtarget[-1]] = obj
     return result
+
+
+def _released_slot(obj, frame):
+    """Choose one hand for an animated prop, including after a handoff."""
+    links = {t.path_from_id('influence'): (t.target, t.subtarget[-1])
+             for t in tracks(obj) if t.target}
+    if not links:
+        return None
+    if len(links) == 1:
+        return next(iter(links.values()))
+    # Both hands can have tracks, but a released item belongs under the
+    # last hand that held it. Before the first pickup, show its first hand.
+    events = [(p.co.x, links[fc.data_path]) for fc in curves(obj) if fc.data_path in links
+              for p in fc.keyframe_points if p.co.y > .5]
+    if events:
+        return min(events, key=lambda e: (e[0] > frame, abs(frame - e[0])))[1]
+    return None
+
+
+def released(actor, side, scene):
+    """Keep the checkbox usable after release, without owning the prop."""
+    obj = actor.get(RELEASED + side)
+    if (isinstance(obj, bpy.types.Object) and scene.objects.get(obj.name) == obj
+            and is_item(obj) and not obj.parent and not wearer(obj)
+            and _released_slot(obj, scene.frame_current_final) in (None, (actor, side))):
+        return obj
+    # Also support an old animated file, or a seek before the first pickup.
+    # Never choose arbitrarily between two different items for one hand.
+    candidates = [o for o in scene.objects if o.constraints and is_item(o) and
+                  not o.parent and not wearer(o) and
+                  _released_slot(o, scene.frame_current_final) == (actor, side)]
+    return candidates[0] if len(candidates) == 1 else None
 
 
 def socket(actor, side):
@@ -175,9 +217,9 @@ def anchor(actor, bone, side, item=None):
         elif fallback:
             # Several creature sockets are on the forearm or claw tip.
             at = sum(verts, Vector()) / len(verts)
-        # The reference right hand was fitted manually, including deliberate
-        # gaps. A second automatic contact correction would undo that work.
-        reviewed = actor.get('DE asset') == 'P01' and side == 'R'
+        # Preserve the reviewed P01 contact on both sides. A second gap
+        # correction would shift the mirrored grip on narrow blades.
+        reviewed = actor.get('DE asset') == 'P01'
         if handheld and hand and not reviewed:
             at = close_gap(mesh.data, hand, at, item, side, .035 if human else .15)
     world = actor.matrix_world @ bone.matrix
@@ -218,7 +260,7 @@ def blocked(item, keyed=False):
         return 'Choose an item without other constraints, drivers or NLA tracks.'
     if ad and ad.action:
         if not keyed:
-            return 'Enable Key hand changes to keep existing animation.'
+            return 'Enable Blender Auto Keying to keep existing animation.'
         if not ad.action.is_editable or ad.action.users > 1 + int(ad.action.use_fake_user):
             return 'Make the item action local and single-user before adding keys.'
     if (item.delta_location.length or tuple(item.delta_scale) != (1., 1., 1.) or
@@ -244,7 +286,10 @@ def _key(owner, path, frame):
 def _track(item, actor, side, inverse, frame, initial=False):
     bone = socket(actor, side)
     for track in tracks(item):
-        if track.target == actor and track.subtarget == bone.name:
+        # A saved 1.1.0 action can already contain an unmirrored left
+        # socket. Preserve its earlier keys and use a new track for the flip.
+        if (track.target == actor and track.subtarget == bone.name and
+                track.inverse_matrix.is_negative == inverse.is_negative):
             return track
     # A Child Of constraint uses the bone's head. Blender bone parenting
     # normally uses its tail. Store the difference once, in bone space.
@@ -281,7 +326,13 @@ def timed_change(item, actor, side, anchor_matrix, action, frame):
         del item[MARK]
         item.matrix_basis = before
     target = None
-    if action != 'DROP':
+    if action == 'KEY':
+        # A diamond sets the current state without re-fitting the prop.
+        # A released prop needs a zero-influence socket for later pickups.
+        target = active_track(item)
+        if not target:
+            _track(item, actor, side, anchor_matrix @ orientation(item, side), frame)
+    elif action != 'DROP':
         target = _track(item, actor, side, anchor_matrix @ orientation(item, side), frame)
 
     slots = tracks(item)
@@ -311,8 +362,7 @@ def timed_change(item, actor, side, anchor_matrix, action, frame):
     if action == 'DROP':
         item.matrix_basis = world
     elif action == 'EQUIP':
-        scale = before.to_scale()
-        item.matrix_basis = Matrix.LocRotScale(-(scale * pivot(item)), None, scale)
+        item.matrix_basis = pickup_basis(item, before)
     else:
         item.matrix_basis = before
     for path in channels:
@@ -326,11 +376,12 @@ def timed_change(item, actor, side, anchor_matrix, action, frame):
     item.update_tag()
 
 
-def animated(scene, actor, objects):
-    # A static assignment would put the new item in this hand on every
-    # frame, including frames already occupied by an earlier keyed pickup.
+def animated(scene, actor, objects, sides):
+    # Protect earlier keys for this hand or item. A keyed left hand alone
+    # must not turn a static right-hand attachment into an animation.
     return (any(tracks(obj) for obj in objects) or
-            any(t.target == actor for o in scene.objects if o.constraints and is_item(o)
+            any(t.target == actor and t.subtarget[-1] in sides
+                for o in scene.objects if o.constraints and is_item(o)
                 for t in tracks(o)))
 
 
@@ -341,6 +392,8 @@ class DE_OT_equipment(bpy.types.Operator):
 
     action: EnumProperty(items=[
         ('EQUIP', 'Equip', 'Attach the item to this hand'),
+        ('TOGGLE', 'Toggle attachment', 'Release or reattach the item'),
+        ('KEY', 'Key attachment', 'Key the current attachment state'),
         ('MOVE', 'Switch hands', 'Move equipment to the opposite hand'),
         ('DROP', 'Detach from hand', 'Leave the item at its current world position')])
     side: EnumProperty(items=[('L', 'Left hand', ''), ('R', 'Right hand', '')])
@@ -349,6 +402,8 @@ class DE_OT_equipment(bpy.types.Operator):
     def description(cls, context, props):
         return {
             'EQUIP': 'Attach the selected item to this hand',
+            'TOGGLE': 'Uncheck to release in place. Check again to attach the same item. Changes are keyed after the first hand key or with Auto Keying',
+            'KEY': 'Key this hand on the current frame. The next attachment changes for this hand or item are recorded automatically',
             'MOVE': 'Move held items to the opposite hand, preserving grip adjustments',
             'DROP': 'Detach from the hand and leave the item where it is in the scene',
         }.get(props.action, cls.bl_label)
@@ -361,13 +416,23 @@ class DE_OT_equipment(bpy.types.Operator):
         actor, item = selection(context)
         if not actor:
             return {'CANCELLED'}
-        hands = held(actor, context.scene)
+        scene = context.scene
+        hands = held(actor, scene)
         side = self.side
-        if self.action == 'EQUIP':
+        action = self.action
+        if action in ('TOGGLE', 'KEY'):
+            item = hands.get(side) or released(actor, side, scene)
+            if not item:
+                return {'CANCELLED'}
+            if action == 'TOGGLE':
+                action = 'DROP' if side in hands else 'EQUIP'
+        if action == 'KEY':
+            moves = {side: item}
+        elif action == 'EQUIP':
             if not item or side in hands:
                 return {'CANCELLED'}
             moves = {side: item}
-        elif self.action == 'MOVE':
+        elif action == 'MOVE':
             moves = {('L' if s == 'R' else 'R'): obj for s, obj in hands.items()}
         else:
             if side not in hands:
@@ -375,9 +440,8 @@ class DE_OT_equipment(bpy.types.Operator):
             moves = {side: hands[side]}
         if not moves:
             return {'CANCELLED'}
-        scene = context.scene
-        keyed = (scene.de_key_equipment or scene.tool_settings.use_keyframe_insert_auto or
-                 animated(scene, actor, moves.values()))
+        keyed = (action == 'KEY' or scene.tool_settings.use_keyframe_insert_auto or
+                 animated(scene, actor, moves.values(), moves))
         for obj in moves.values():
             reason = blocked(obj, keyed)
             if reason:
@@ -385,7 +449,7 @@ class DE_OT_equipment(bpy.types.Operator):
                 return {'CANCELLED'}
         context.view_layer.update()
         targets = {}
-        if self.action != 'DROP':
+        if action != 'DROP':
             # Validate both targets before moving either item in a swap.
             for dest in moves:
                 bone = socket(actor, dest)
@@ -398,16 +462,29 @@ class DE_OT_equipment(bpy.types.Operator):
                     return {'CANCELLED'}
         for dest, obj in moves.items():
             if keyed:
-                timed_change(obj, actor, dest, targets.get(dest), self.action,
+                timed_change(obj, actor, dest, targets.get(dest), action,
                              context.scene.frame_current_final)
-            elif self.action == 'DROP':
+            elif action == 'DROP':
                 detach(obj)
             else:
                 attach(actor, obj, dest, targets[dest])
-                if self.action == 'EQUIP':
-                    scale = obj.scale.copy()
-                    obj.matrix_basis = Matrix.LocRotScale(-(scale * pivot(obj)), None, scale)
-            if self.action == 'EQUIP':
+                if action == 'EQUIP':
+                    obj.matrix_basis = pickup_basis(obj, obj.matrix_basis)
+            if action == 'DROP':
+                actor[RELEASED + dest] = obj
+                # The selection may have consisted of the item alone.
+                # Keep the character's checkboxes accessible after release.
+                if self.action == 'TOGGLE':
+                    obj.select_set(False)
+                    focus = actor if actor.visible_get() else actor['DE skin']
+                    if not actor.select_get() and not actor['DE skin'].select_get():
+                        focus.select_set(True)
+                    context.view_layer.objects.active = actor if actor.select_get() else actor['DE skin']
+            elif action in ('EQUIP', 'MOVE'):
+                for s in SIDES:
+                    if actor.get(RELEASED + s) == obj:
+                        del actor[RELEASED + s]
+            if action == 'EQUIP':
                 # Keep the timed item selected alongside the rig so its
                 # diamond keys appear in the Timeline immediately.
                 obj.select_set(keyed)
@@ -417,50 +494,63 @@ class DE_OT_equipment(bpy.types.Operator):
         return {'FINISHED'}
 
 
+def attachment_icon(obj, actor, side, frame):
+    if obj:
+        paths = {t.path_from_id('influence') for t in tracks(obj)
+                 if t.target == actor and t.subtarget.endswith('.' + side)}
+        if paths:
+            if any(abs(point.co.x - frame) < .001 for fc in curves(obj) if fc.data_path in paths
+                   for point in fc.keyframe_points):
+                return 'KEYFRAME_HLT'
+            return 'DECORATE_ANIMATE'
+    return 'KEYFRAME'
+
+
 def draw(layout, context):
     actor, item = selection(context)
     if not actor:
         return
-    hands = held(actor, context.scene)
-    if not item and not hands:
+    scene = context.scene
+    hands = held(actor, scene)
+    assigned = {s: hands.get(s) or released(actor, s, scene) for s in SIDES}
+    if not item and not any(assigned.values()):
         return
     sockets = {s: socket(actor, s) for s in SIDES}
     name = actor.name.split('  ·  ', 1)[-1].split(' · ', 1)[0]
     layout.label(text='Equipment  ·  ' + name, icon='ARMATURE_DATA')
-    scene = context.scene
-    auto = scene.tool_settings.use_keyframe_insert_auto
-    timed = animated(scene, actor, [item] if item else hands.values())
-    if auto:
-        layout.label(text='Auto Keying  ·  Frame %d' % scene.frame_current, icon='REC')
-    elif timed:
-        layout.label(text='Recording hand keys  ·  Frame %d' % scene.frame_current, icon='KEY_HLT')
-    else:
-        layout.prop(scene, 'de_key_equipment')
     if item:
         layout.label(text=item.name, icon='OBJECT_DATA')
-        reason = blocked(item, timed or auto or scene.de_key_equipment)
+        reason = blocked(item, scene.tool_settings.use_keyframe_insert_auto or
+                         animated(scene, actor, [item], SIDES))
         if not any(sockets.values()):
             layout.label(text='This character has no hands.', icon='INFO')
         elif reason:
             for line in textwrap.wrap(reason, 32):
                 layout.label(text=line)
         else:
-            row = layout.row(align=True)
+            narrow = context.region.width / context.preferences.system.ui_scale < 340
+            row = layout.column(align=True) if narrow else layout.row(align=True)
             for s, label in zip(SIDES, ('left', 'right')):
                 cell = row.row(align=True)
                 cell.enabled = bool(sockets[s]) and s not in hands
-                op = cell.operator('de.equipment', text=('Equip ' if sockets[s] else 'No ') + label + ' hand')
+                op = cell.operator('de.equipment', text=('Equip to ' if sockets[s] else 'No ') + label + ' hand')
                 op.action, op.side = 'EQUIP', s
-    for s, label in zip(SIDES, ('Left', 'Right')):
-        obj = hands.get(s)
-        if not obj:
-            continue
-        text = label + '  ·  ' + obj.name.split('·', 1)[-1].strip()
-        width = context.region.width / context.preferences.system.ui_scale
-        row = layout.column(align=True) if width < 380 else layout.row(align=True)
-        row.label(text=text)
-        op = row.operator('de.equipment', text='Detach from hand', icon='UNLINKED')
-        op.action, op.side = 'DROP', s
+    if any(assigned.values()):
+        for s, label in zip(SIDES, ('left', 'right')):
+            obj = assigned[s]
+            row = layout.split(factor=.91, align=True)
+            row.enabled = bool(obj and sockets[s])
+            toggle = row.row(align=True)
+            toggle.alignment = 'LEFT'
+            op = toggle.operator('de.equipment', text='Attached to ' + label + ' hand',
+                                 icon='CHECKBOX_HLT' if s in hands else 'CHECKBOX_DEHLT',
+                                 emboss=False)
+            op.action, op.side = 'TOGGLE', s
+            op = row.operator('de.equipment', text='', emboss=False,
+                              icon=attachment_icon(obj, actor, s, scene.frame_current_final))
+            op.action, op.side = 'KEY', s
+            if obj:
+                layout.label(text=obj.name.split('·', 1)[-1].strip(), icon='BLANK1')
     if hands and all(sockets.values()):
         label = 'Swap hands' if len(hands) == 2 else 'Switch hands'
         layout.operator('de.equipment', text=label, icon='ARROW_LEFTRIGHT').action = 'MOVE'
@@ -468,12 +558,8 @@ def draw(layout, context):
 
 
 def register():
-    bpy.types.Scene.de_key_equipment = BoolProperty(
-        name='Key hand changes', default=False, options=set(),
-        description='Record pickups, hand changes and releases at the current frame. Animated items always keep their keys')
     bpy.utils.register_class(DE_OT_equipment)
 
 
 def unregister():
     bpy.utils.unregister_class(DE_OT_equipment)
-    del bpy.types.Scene.de_key_equipment

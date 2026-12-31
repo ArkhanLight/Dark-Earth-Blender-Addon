@@ -201,11 +201,29 @@ for key in original:
     if key in presets:
         assert eq.orientation(obj, 'R') != eq.orientation(obj, 'L')
         assert abs(eq.orientation(obj, 'R').determinant() - 1.) < 1e-5
+    right = obj.matrix_world.copy()
     equip('MOVE')
     at_socket(actor, obj, 'L')
+    if key in presets:
+        # Compare actual mesh positions around the contact, in actor space.
+        # Different rotations are insufficient for an asymmetric prop.
+        flip = Matrix.Diagonal((-1., 1., 1.))
+        right_local = (actor.matrix_world.inverted() @ right).to_3x3()
+        left_local = (actor.matrix_world.inverted() @ obj.matrix_world).to_3x3()
+        near(left_local, flip @ right_local, 1e-5)
+        assert obj.matrix_world.is_negative
+    else:
+        assert not obj.matrix_world.is_negative
     before = obj.matrix_world.copy()
     equip('DROP', 'L')
     near(before, obj.matrix_world)
+    if key in ('OB26', 'OB35', 'OB65'):
+        select(obj, actor)
+        equip('EQUIP', 'L')
+        near(before, obj.matrix_world)
+        equip('MOVE')
+        near(right, obj.matrix_world)
+        equip('DROP', 'R')
     bpy.data.objects.remove(obj, do_unlink=True)
 assert weapons == 33
 

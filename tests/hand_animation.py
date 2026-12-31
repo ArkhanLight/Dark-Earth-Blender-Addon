@@ -40,6 +40,7 @@ def check(frame, side=None, world=None):
     assert (eq.wearer(axe) == actor) == bool(side)
     if side:
         assert eq.held(actor)[side] == axe
+        assert axe.matrix_world.is_negative == (side == 'L')
         b = eq.socket(actor, side)
         expected = (actor.matrix_world @ b.matrix @ Matrix.Translation((0,b.length,0)) @
                     eq.anchor(actor,b,side,axe) @ eq.orientation(axe,side) @
@@ -59,7 +60,7 @@ for frame in (1,12,25,40):
     actor.rotation_euler.z = frame/60
     for path in ('location','rotation_euler'):
         actor.keyframe_insert(data_path=path, frame=frame)
-s.de_key_equipment = True
+s.tool_settings.use_keyframe_insert_auto = True
 change(8, axe, actor)
 assert axe.select_get() and actor.select_get()
 check(1, world=start)
@@ -86,7 +87,7 @@ check(10, 'R')
 # Key a release on a pre-existing, manually adjusted static grip.
 prop = add('OB15')
 other = add('P12', 3)
-s.de_key_equipment = False
+s.tool_settings.use_keyframe_insert_auto = False
 change(30, prop, other, side='L')
 assert not prop.select_get()
 prop.rotation_euler.x = .15
@@ -106,8 +107,10 @@ for frame in (40,30,26,18,2):
 change(32, prop, actor, side='L')
 change(35, actor, act='MOVE')
 assert eq.held(actor) == {'L':axe,'R':prop}
+assert axe.matrix_world.is_negative and not prop.matrix_world.is_negative
 s.frame_set(34)
 assert eq.held(actor) == {'L':prop,'R':axe}
+assert prop.matrix_world.is_negative and not axe.matrix_world.is_negative
 change(40, actor, act='DROP', side='L')
 change(41, other, axe, side='L')
 assert eq.held(other) == {'L':axe}

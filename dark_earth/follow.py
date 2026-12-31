@@ -162,8 +162,9 @@ def _motion(rig, source, frame, channels):
     return m
 
 
-def _update(scene, rig, bones, create=False, live=None):
-    channels = _channels(rig) if live is None else {}
+def _update(scene, rig, bones, create=False, live=None, channels=None, strengths=None):
+    if channels is None:
+        channels = _channels(rig) if live is None else {}
     frame = scene.frame_current_final
     fps = scene.render.fps / scene.render.fps_base
     key = rig.get('Asset ID')
@@ -182,6 +183,8 @@ def _update(scene, rig, bones, create=False, live=None):
             continue
         cloth = p.name in garments
         percent = rig.de_clothing_strength if cloth else rig.de_follow_strength
+        if strengths is not None:
+            percent = strengths[cloth]
         amount = percent * RESPONSE_SCALE / 100.
         source, depth = _anchor(p, bones)
         if not source:
@@ -189,7 +192,7 @@ def _update(scene, rig, bones, create=False, live=None):
         response = .18 if cloth else .12 if tail else .24
         strength = amount * response / (1. + .55 * depth)
         offset = Vector()
-        if channels or live:
+        if amount and (channels or live):
             delay = .088 + depth * .040 if cloth else .068 + depth * .034
             if live:
                 now, last, older = [live(source, d) for d in (0.,delay,delay*2.)]
@@ -215,9 +218,10 @@ def _update(scene, rig, bones, create=False, live=None):
 
 def _apply(rig, context, clothing):
     bones = parts(rig, clothing)
-    enabled = rig.de_clothing_strength if clothing else rig.de_follow_strength
-    if enabled:
-        _update(context.scene, rig, bones, True)
+    channels = _channels(rig)
+    field = 'de_clothing_strength' if clothing else 'de_follow_strength'
+    if getattr(rig, field) or field in channels:
+        _update(context.scene, rig, bones, True, channels=channels)
     else:
         for p in bones:
             for name in (LEAN, FOLLOW):
@@ -227,17 +231,22 @@ def _apply(rig, context, clothing):
                         co.driver_remove('influence')
                     p.constraints.remove(co)
     rig.update_tag()
+    return channels
 
 
 def _toggle(rig, context):
-    _apply(rig, context, clothing=False)
+    if rig.is_evaluated:
+        return
+    channels = _apply(rig, context, clothing=False)
     if rig.get('Asset ID') in HAIR:
-        contact.sync(rig, parts(rig), False, rig.de_hair_collision)
+        contact.sync(rig, parts(rig), False, rig.de_hair_collision, 'de_hair_collision' in channels)
 
 
 def _toggle_clothing(rig, context):
-    _apply(rig, context, clothing=True)
-    contact.sync(rig, parts(rig, True), True, rig.de_clothing_collision)
+    if rig.is_evaluated:
+        return
+    channels = _apply(rig, context, clothing=True)
+    contact.sync(rig, parts(rig, True), True, rig.de_clothing_collision, 'de_clothing_collision' in channels)
 
 
 def _remove_snake_follow(rig):
@@ -283,9 +292,35 @@ def _upgrade_strengths(_dummy=None):
 
 @persistent
 def _sample_frame(scene, depsgraph=None):
+    # This runs before Blender evaluates the rig. The RNA values still
+    # describe the previous frame, especially when seeking backwards.
+    frame = scene.frame_current_final
     for rig in scene.objects:
-        if rig.type == 'ARMATURE' and _enabled(rig) and rig.is_editable:
-            _update(scene, rig, _active_parts(rig))
+        if rig.type != 'ARMATURE' or not rig.is_editable or not rig.get('DE skin'):
+            continue
+        if not (_enabled(rig) or (rig.animation_data and rig.animation_data.action)):
+            continue
+        channels = _channels(rig)
+        strengths, bones = {}, []
+        key = rig.get('Asset ID')
+        for cloth, strength, collision in (
+                (False, 'de_follow_strength', 'de_hair_collision'),
+                (True, 'de_clothing_strength', 'de_clothing_collision')):
+            curve = channels.get(strength, {}).get(0)
+            hit = channels.get(collision, {}).get(0)
+            if not (curve or hit or getattr(rig, strength)):
+                continue
+            strand = parts(rig, cloth)
+            if not strand:
+                continue
+            if hit and (cloth or key in HAIR):
+                contact.sync(rig, strand, cloth, hit.evaluate(frame) >= .5, animated=True)
+            if curve or getattr(rig, strength):
+                strengths[cloth] = (max(0., min(100., curve.evaluate(frame))) if curve
+                                    else getattr(rig, strength))
+                bones.extend(strand)
+        if bones:
+            _update(scene, rig, bones, create=True, channels=channels, strengths=strengths)
 
 
 # While dragging a pose, there may be no Action keys to sample. Keep a
@@ -341,32 +376,40 @@ def _preview():
 
 
 def draw(layout, rig):
+    def control(field, label=None):
+        row = layout.row(align=True)
+        if label:
+            row.prop(rig, field, text=label, slider=True)
+        else:
+            row.prop(rig, field)
+        row.prop_decorator(rig, field)
+
     key = rig.get('Asset ID')
     if parts(rig):
         label = 'Tail physics' if key in TAILS else 'Hair physics'
-        layout.prop(rig, 'de_follow_strength', text=label, slider=True)
+        control('de_follow_strength', label)
         if key in HAIR:
-            layout.prop(rig, 'de_hair_collision')
+            control('de_hair_collision')
         if rig.de_follow_strength and key in IK and rig.pose.bones['Root'][IK[key]] >= .999:
             layout.label(text='Switch the tail to FK for physics', icon='INFO')
     if parts(rig, clothing=True):
-        layout.prop(rig, 'de_clothing_strength', text='Clothing physics', slider=True)
-        layout.prop(rig, 'de_clothing_collision')
+        control('de_clothing_strength', 'Clothing physics')
+        control('de_clothing_collision')
 
 
 def _strength_property(callback):
     return bpy.props.FloatProperty(
         name='Physics', subtype='PERCENTAGE', min=0., max=100., default=0.,
-        options=set(), precision=1, update=callback,
+        options={'ANIMATABLE'}, precision=1, update=callback,
         description='How much this part trails the movement. 0% leaves your poses and animation in control')
 
 
 def register():
     bpy.types.Object.de_hair_collision = bpy.props.BoolProperty(
-        name='Hair collision', default=False, options=set(), update=_toggle,
+        name='Hair collision', default=False, options={'ANIMATABLE'}, update=_toggle,
         description='Deflect hair away from this character’s head, shoulders and torso')
     bpy.types.Object.de_clothing_collision = bpy.props.BoolProperty(
-        name='Clothing collision', default=False, options=set(), update=_toggle_clothing,
+        name='Clothing collision', default=False, options={'ANIMATABLE'}, update=_toggle_clothing,
         description='Deflect hanging clothing away from this character’s torso and legs')
     bpy.types.Object.de_strength_rescaled = bpy.props.BoolProperty(
         default=False, options={'HIDDEN'})

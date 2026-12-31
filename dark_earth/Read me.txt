@@ -1,9 +1,9 @@
-DARK EARTH STUDIO 1.1.0  /    BLENDER 5.3
+DARK EARTH STUDIO 1.2  /    BLENDER 5.3
 ============================================
 
 FIRST USE
 In Blender 5.3, open Edit > Preferences > Add-ons. Use the menu at the
-top right and choose Install from Disk. Select Dark-Earth-Studio-1.1.0.zip
+top right and choose Install from Disk. Select Dark-Earth-Studio-1.2.zip
 without extracting it and enable Dark Earth Studio.
 
 In Object Mode, press N in the 3D Viewport and open Dark Earth Studio. Click
@@ -70,12 +70,15 @@ Preview shows the shaders themselves.
 HAND EQUIPMENT
 In Object Mode, select a character's mesh or rig and Shift-click one item
 from Dark Earth Studio. Either selection order works. In the Asset browser,
-choose Equip left hand or Equip right hand. To fill the other hand, keep
+choose Equip to left hand or Equip to right hand. To fill the other hand, keep
 the character selected and Shift-click a second item.
 
 Select the character or an equipped item to see what the character holds.
-Switch hands moves a single item. Swap hands exchanges two items. Click
-Detach from hand beside an item to leave it at its current position.
+Switch hands moves a single item. Swap hands exchanges two items. Each
+handheld item mirrors around its grip as it changes sides. Clear Attached
+to left hand or Attached to right hand to leave the item in place. Check
+the same box to pick it up again. A left-hand drop can show negative
+scale in Blender. Equipping it again restores the facing for that hand.
 
 The character's wrist moves the item. The 104 handheld fits use Arkhan's
 P01 right hand as the reference. The add-on adapts the fit to the left
@@ -85,24 +88,22 @@ move or rotate an item using Blender's usual controls. Detach and equip
 it again to apply the latest fit. Existing scene objects and animation
 keys stay as you saved them until you edit them.
 
-The attachment follows IK, FK and imported animations. For a fixed prop
-leave Key hand changes and Blender Auto Keying off. The hand becomes the
-item's parent. For a timed pickup, switch or release, stay in Object Mode.
+The attachment follows IK, FK and imported animations. By default the hand
+becomes the item's parent. To animate attachments, stay in Object Mode.
 
-1. Select the item and character. Enable Key hand changes in Equipment
-   or turn on Blender Auto Keying. Go to the pickup frame and equip it.
-2. At a later frame, use Switch hands or Swap hands to record a change.
-3. Advance to the release frame. Choose Detach from hand. The item stays
-   at its release position. Move it and key its transforms to animate
-   what happens next. To hand it to another actor, select both of them
-   and equip it on that actor at the same or a later frame.
+1. Equip the item and click the diamond beside its hand to record the
+   current state. You can also start with the box unchecked and key the
+   released item. Each hand has its own diamond.
+2. Go to another frame. Toggle that hand, switch hands or swap items.
+   The add-on records subsequent changes for the keyed item or hand.
+   Turn on Blender Auto Keying before equipping to key the pickup itself.
+3. Clear the hand's checkbox to release the item. To hand it to another
+   character, select that character and the released item together and
+   equip it on the same frame or later.
 
-You can also start with an equipped item and key the release first.
-The item follows the hand on earlier frames. The add-on keys Child Of
-constraints and object transforms on the item. Select the item to edit
-these keys in the Dope Sheet. For each cut, move the keys on the change
-frame and the preceding frame together. Once an actor or item has timed
-attachments, hand changes keep recording to protect the earlier poses.
+The add-on keys Child Of constraints and transforms on the item. Select
+the item to edit these keys in the Dope Sheet. For each cut, move the
+keys on the change frame and the preceding frame together.
 Use a local item with no other constraints, drivers or NLA tracks.
 
 BACKGROUND CAMERAS
@@ -188,6 +189,10 @@ arms. Library animations still load in FK.
 PHYSICS
 In Rig controls, move a slider above 0% to add motion. Return it to 0%
 to remove that motion. Each supported part starts at 0% on new rigs.
+To animate a slider or collision checkbox, click the small keyframe
+control beside it or hover over it and press I. Change frames, adjust the
+value and key it again. Sliders interpolate. Collision switches on the
+keyed frame. These keys belong to the rig's current action.
 The blend file remembers each setting per character. Full strength at
 100% matches 200% in the previous preview. Existing settings convert
 when the scene opens.
@@ -209,8 +214,8 @@ On Arkhan, hair collision also settles the ponytail nearer the collar.
 
 The add-on uses Geometry Nodes on the skin to pivot each loose piece
 away from the posed body. No baking is needed. It leaves the controls,
-game mesh and keyframes intact. Clear a collision checkbox to remove
-that part's contact modifier.
+game mesh and keyframes intact. Clearing a collision checkbox disables
+contact. Animated modifiers stay available for the next enabled frame.
 
 Contact is approximate. Attachment seams, tight bends and fast motion can
 still clip. It checks the wearer's body only. Other strands, clothing,

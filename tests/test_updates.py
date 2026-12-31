@@ -18,24 +18,24 @@ NEW = (1, 0, 1)
 BLENDER = (5, 3, 1)
 
 
-def release(extra=None):
+def release(extra=None, tag='v1.0.1'):
     stream = io.BytesIO()
     with ZipFile(stream, 'w') as archive:
         for name in sorted(updater.REQUIRED):
             data = (ROOT/'dark_earth'/name).read_bytes()
             if name == '__init__.py':
                 info = updater.package_info(data)
-                info.update(version=NEW, blender=BLENDER)
+                info.update(version=updater.version(tag), blender=BLENDER)
                 data = ('bl_info = ' + repr(info)).encode()
             archive.writestr('dark_earth/'+name, data)
         if extra:
             archive.writestr(extra, b'')
     data = stream.getvalue()
-    name = 'Dark-Earth-Studio-1.0.1.zip'
+    name = f'Dark-Earth-Studio-{tag.removeprefix("v")}.zip'
     asset = dict(state='uploaded', name=name, size=len(data),
                  digest='sha256:'+hashlib.sha256(data).hexdigest(),
-                 browser_download_url=f'https://github.com/{updater.REPO}/releases/download/v1.0.1/{name}')
-    return dict(tag_name='v1.0.1', draft=False, prerelease=False, assets=[asset]), data
+                 browser_download_url=f'https://github.com/{updater.REPO}/releases/download/{tag}/{name}')
+    return dict(tag_name=tag, draft=False, prerelease=False, assets=[asset]), data
 
 
 class Updates(unittest.TestCase):
@@ -78,6 +78,12 @@ class Updates(unittest.TestCase):
     def test_first_release(self):
         self.assertEqual(updater.label(OLD), '1.0')
         self.assertEqual(updater.version('v1.0.0'), updater.version('1.0'))
+
+    def test_two_part_release(self):
+        result = self.check(*release(tag='v1.2'), running=(1, 1, 0))
+        self.assertEqual(result, {'state': 'ready', 'version': '1.2'})
+        self.assertEqual(updater.version(result['version']), (1, 2, 0))
+        self.assertEqual(self.check(*release(tag='v1.2'), running=(1, 2, 0))['state'], 'current')
 
     def test_no_downgrade(self):
         for current in (NEW, (1, 0, 10)):

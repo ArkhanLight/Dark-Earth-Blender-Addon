@@ -244,7 +244,7 @@ def _build(tree, skin, bones, clothing):
     return armature.identifier
 
 
-def sync(rig, bones, clothing, active):
+def sync(rig, bones, clothing, active, animated=False):
     skin = rig.get('DE skin')
     if not skin or not skin.is_editable:
         return
@@ -252,16 +252,22 @@ def sync(rig, bones, clothing, active):
     mod = next((m for m in skin.modifiers if m.type == 'NODES' and m.node_group
                 and m.node_group.get(TAG) == kind), None)
     stale = mod and not clothing and mod.node_group.get('solver') != HAIR_SOLVER
-    if not active or not bones or stale:
+    # Keep one node tree while scrubbing. Rebuilding the graph on every
+    # switch can stall playback and change the order of the two modifiers.
+    if (not active and not animated) or not bones or stale:
         if mod:
             tree = mod.node_group
             skin.modifiers.remove(mod)
             if tree.users == 0:
                 bpy.data.node_groups.remove(tree)
             mod = None
-        if not active or not bones:
+        if (not active and not animated) or not bones:
             return
     if mod:
+        if mod.show_viewport != active:
+            mod.show_viewport = active
+        if mod.show_render != active:
+            mod.show_render = active
         return
     name = 'DE · ' + kind + ' collision'
     tree = bpy.data.node_groups.new(name, 'GeometryNodeTree')
@@ -273,6 +279,7 @@ def sync(rig, bones, clothing, active):
         mod.node_group = tree
         getattr(mod.properties.inputs, socket).value = rig
         mod.show_expanded = False
+        mod.show_viewport = mod.show_render = active
         skin.update_tag()
     except Exception:
         if mod:
