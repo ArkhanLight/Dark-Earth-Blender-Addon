@@ -10,7 +10,7 @@ from collections import deque
 import bpy
 from bpy.app.handlers import persistent
 from mathutils import Matrix, Vector, Quaternion, Euler
-from . import contact
+from . import contact, motions
 
 FOLLOW = 'DE Follow'
 LEAN = 'DE Body lean'
@@ -162,6 +162,19 @@ def _motion(rig, source, frame, channels):
     return m
 
 
+def _trail(sample, tip, delay):
+    """Estimate travel over a fixed time window ending at the current pose.
+
+    The binomial-smoothed difference rejects single-frame reversals. These
+    three pairs have unit first moment, so at steady speed the lag remains
+    0.45 * delay. Subtract positions in pairs to cancel the scene origin.
+    """
+    step = .45 * delay
+    return ((sample(6*step) @ tip - sample(0.) @ tip)
+            + (sample(5*step) @ tip - sample(step) @ tip) * 4.
+            + (sample(4*step) @ tip - sample(2*step) @ tip) * 5.) / 32.
+
+
 def _update(scene, rig, bones, create=False, live=None, channels=None, strengths=None):
     if channels is None:
         channels = _channels(rig) if live is None else {}
@@ -194,13 +207,17 @@ def _update(scene, rig, bones, create=False, live=None, channels=None, strengths
         offset = Vector()
         if amount and (channels or live):
             delay = .088 + depth * .040 if cloth else .068 + depth * .034
-            if live:
-                now, last, older = [live(source, d) for d in (0.,delay,delay*2.)]
-            else:
-                now, last, older = [sample(source, frame - fps*d) for d in (0.,delay,delay*2.)]
+            def at(d):
+                return live(source, d) if live else sample(source, frame - fps*d)
+
+            now = at(0.)
             tip = p.bone.tail_local
-            # Trail a moving attachment point and ease past it at a stop.
-            delta = (last @ tip - now @ tip) - .55 * (older @ tip - last @ tip)
+            if tail:
+                # The articulating tail has its own timing and IK response.
+                last, older = at(delay), at(2.*delay)
+                delta = (last @ tip - now @ tip) - .55 * (older @ tip - last @ tip)
+            else:
+                delta = _trail(at, tip, delay)
             local = (now @ p.bone.matrix_local).to_3x3().inverted_safe() @ delta
             rate = .30 if cloth else .34
             offset = Vector((local.z, 0., -local.x)) * (rate / max(.06, p.bone.length))
@@ -288,6 +305,7 @@ def _upgrade_strengths(_dummy=None):
             rig.property_unset(toggle)
         if rig.is_property_set('de_strength_rescaled'):
             rig.property_unset('de_strength_rescaled')
+        contact.upgrade(rig, parts)
 
 
 @persistent
@@ -329,6 +347,20 @@ def _sample_frame(scene, depsgraph=None):
 _history = deque(maxlen=32)
 
 
+def _recent_pose(history, name, when):
+    """Interpolate irregular viewport samples instead of snapping to ticks."""
+    newest = history[-1]
+    fallback = newest[3][name]
+    if when >= newest[1]:
+        return fallback
+    for older in reversed(history):
+        if older[1] <= when:
+            a, b = older[3].get(name, fallback), newest[3].get(name, fallback)
+            return a.lerp(b, (when - older[1]) / (newest[1] - older[1]))
+        newest = older
+    return newest[3].get(name, fallback)
+
+
 def _preview():
     ctx = bpy.context
     wm = ctx.window_manager
@@ -368,11 +400,79 @@ def _preview():
     _history.append((token, t, t if dragging else _history[-1][2], snapshot))
 
     def recent(source, delay):
-        entry = min(_history, key=lambda e: abs(e[1] - (t-delay)))
-        return entry[3].get(source.name, snapshot[source.name])
+        return _recent_pose(_history, source.name, t-delay)
 
     _update(scene, rig, bones, live=recent)
     return .016
+
+
+def _clip_bag(rig):
+    ad = rig.animation_data
+    action = ad and ad.action
+    if not action or not ad.action_slot or not action.layers or not action.layers[0].strips:
+        return None
+    if (action.get('CAN source', '')[:-4], action.get('Clip')) not in motions.TIMING_INDEX:
+        return None
+    return action.layers[0].strips[0].channelbag(ad.action_slot)
+
+
+def has_part_keys(rig, clothing):
+    if not clothing and rig.get('Asset ID') not in HAIR:
+        return False
+    bag = _clip_bag(rig)
+    if not bag:
+        return False
+    return any(bag.fcurves.find(p.path_from_id('rotation_quaternion'))
+               for p in parts(rig, clothing))
+
+
+def remove_part_keys(rig, clothing, scene):
+    """Remove unedited CAN rotations from the active slot, only on explicit request."""
+    bones = parts(rig, clothing)
+    source = motions.original_rotations(rig, bones, scene)
+    bag = _clip_bag(rig)
+    edits = {}
+    for path, track in source.items():
+        # Keep the whole quaternion if even one component was edited.
+        channels = [bag.fcurves.find(path, index=i) for i in range(4)]
+        if any(not fc or fc.lock or fc.modifiers for fc in channels):
+            continue
+        frames = set(track)
+        for i, fc in enumerate(channels):
+            frames.intersection_update(k.co.x for k in fc.keyframe_points
+                                       if k.co.x in track and k.interpolation == 'LINEAR'
+                                       and abs(track[k.co.x][i] - k.co.y) < 1e-6)
+        if frames:
+            edits[path] = frames
+    if not edits:
+        return 0
+
+    ad = rig.animation_data
+    action = ad.action
+    if not action.is_editable or action.users > 1 + int(action.use_fake_user):
+        slot = ad.action_slot.identifier
+        ad.action = action.copy()
+        ad.action_slot = next(s for s in ad.action.slots if s.identifier == slot)
+        bag = _clip_bag(rig)
+    for bone in bones:
+        path = bone.path_from_id('rotation_quaternion')
+        if path not in edits:
+            continue
+        for i in range(4):
+            fc = bag.fcurves.find(path, index=i)
+            keys = fc.keyframe_points
+            if len(keys) == len(edits[path]):
+                bag.fcurves.remove(fc)
+                # Deleting a curve otherwise leaves its last sampled value.
+                bone.rotation_quaternion[i] = 1. if i == 0 else 0.
+            else:
+                for j in reversed(range(len(keys))):
+                    if keys[j].co.x in edits[path]:
+                        keys.remove(keys[j], fast=True)
+                fc.update()
+    ad.action.update_tag()
+    rig.update_tag()
+    return sum(map(len, edits.values()))
 
 
 def draw(layout, rig):
@@ -390,11 +490,15 @@ def draw(layout, rig):
         control('de_follow_strength', label)
         if key in HAIR:
             control('de_hair_collision')
+            if has_part_keys(rig, False):
+                layout.operator('de_cast.remove_part_keys', text='Remove original hair keyframes').clothing = False
         if rig.de_follow_strength and key in IK and rig.pose.bones['Root'][IK[key]] >= .999:
             layout.label(text='Switch the tail to FK for physics', icon='INFO')
     if parts(rig, clothing=True):
         control('de_clothing_strength', 'Clothing physics')
         control('de_clothing_collision')
+        if has_part_keys(rig, True):
+            layout.operator('de_cast.remove_part_keys', text='Remove original clothing keyframes').clothing = True
 
 
 def _strength_property(callback):

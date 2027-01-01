@@ -4,7 +4,7 @@ bl_info = {"name":"Dark Earth Rig Controls", "version":(1,0,0), "blender":(5,3,0
            "category":"Animation", "location":"3D View > Sidebar > Dark Earth Studio > Rig controls"}
 import bpy
 if __package__:
-    from . import shoulders, follow
+    from . import shoulders, follow, equipment
 from mathutils import Vector, Quaternion
 from math import atan2, cos, sin
 def _controls(bones):
@@ -179,6 +179,10 @@ def _actor(context):
     o=context.active_object
     if not o:
         return None
+    if __package__ and context.mode=='OBJECT' and equipment.is_item(o):
+        o=equipment.selection(context)[0]
+        if not o:
+            return None
     if o.type=='MESH':
         o=o.parent
     if o and o.type=='ARMATURE' and o.get('Asset ID') and o.pose.bones.get('Root') and o.pose.bones['Root'].custom_shape:
@@ -284,6 +288,55 @@ def _limb_text(r,lab,text):
         return ('L ' if lab.endswith('.L') else 'R ')+('wing' if lab.startswith('Leg') else 'front fin')
     return text
 
+class DE_CAST_OT_remove_keys(bpy.types.Operator):
+    bl_idname="de_cast.remove_part_keys"
+    bl_label="Remove original keyframes"
+    bl_options={'UNDO'}
+    clothing:bpy.props.BoolProperty(default=False, options={'SKIP_SAVE'})
+
+    @classmethod
+    def description(cls, context, properties):
+        part = 'clothing' if properties.clothing else 'hair'
+        return (f"Remove original {part} bone keys from the active game clip. "
+                "Keep edited poses, physics, collision and other bones")
+
+    def invoke(self, context, event):
+        rig = _actor(context)
+        if not rig or not follow.has_part_keys(rig, self.clothing):
+            return {'CANCELLED'}
+        part = 'clothing' if self.clothing else 'hair'
+        self.target = (rig.session_uid, rig.animation_data.action.session_uid,
+                       rig.animation_data.action_slot.identifier)
+        return context.window_manager.invoke_confirm(
+            self, event, title=f"Remove original {part} keyframes from {rig.name}?",
+            message="Only original game keys in the active action. Edited poses and physics keys stay.",
+            confirm_text="Remove keyframes", icon='WARNING')
+
+    def execute(self, context):
+        rig = _actor(context)
+        if not rig or not rig.is_editable or not follow.has_part_keys(rig, self.clothing):
+            return {'CANCELLED'}
+        ad = rig.animation_data
+        if hasattr(self, 'target') and self.target != (
+                rig.session_uid, ad.action.session_uid, ad.action_slot.identifier):
+            return {'CANCELLED'}
+        if ad.use_tweak_mode:
+            self.report({'WARNING'}, "Exit NLA Tweak Mode before removing keys")
+            return {'CANCELLED'}
+        scene = context.scene
+        try:
+            removed = follow.remove_part_keys(rig, self.clothing, scene)
+        except (OSError, ValueError, KeyError) as error:
+            self.report({'WARNING'}, f"Could not check the original game clip. {error}")
+            return {'CANCELLED'}
+        if not removed:
+            self.report({'INFO'}, "No matching original keys to remove")
+            return {'CANCELLED'}
+        scene.frame_set(scene.frame_current, subframe=scene.frame_subframe)
+        self.report({'INFO'}, f"Removed {removed} original bone keyframes")
+        return {'FINISHED'}
+
+
 class DE_PT_cast_controls(bpy.types.Panel):
     bl_space_type='VIEW_3D'
     bl_region_type='UI'
@@ -316,6 +369,8 @@ class DE_PT_cast_controls(bpy.types.Panel):
             if not pose and shoulders.available(r):
                 box.operator('de_cast.shoulders',icon='ARMATURE_DATA')
             follow.draw(box,r)
+            if not pose:
+                equipment.draw(box,context)
         if not pose:return
         board=_controls(r.pose.bones)
         if board:
@@ -349,7 +404,7 @@ class DE_PT_cast_controls(bpy.types.Panel):
                 panel.prop(layer,'is_visible',text=layer.name)
             panel.prop(r,'show_in_front',text="In front of mesh")
 
-_classes=(DE_CAST_OT_limb_mode,DE_CAST_OT_focus,DE_CAST_OT_shoulders,DE_PT_cast_controls)
+_classes=(DE_CAST_OT_limb_mode,DE_CAST_OT_focus,DE_CAST_OT_shoulders,DE_CAST_OT_remove_keys,DE_PT_cast_controls)
 def register():
     if __name__=="__main__" and hasattr(bpy.types,'DE_PT_assets'):return
     if __package__:follow.register()

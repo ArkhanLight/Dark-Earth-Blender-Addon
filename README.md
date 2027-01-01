@@ -1,4 +1,4 @@
-# Dark Earth Studio 1.2
+# Dark Earth Studio 1.3
 
 A Blender add-on for exploring, posing and animating the cast of *Dark Earth* (1997). Drag a character into a scene, apply a motion, then frame the shot with a matching background and camera.
 
@@ -40,10 +40,11 @@ The updater checks the release ZIP against GitHub's SHA-256 digest and checks Bl
 | Backgrounds | 407 scenes with matching perspective cameras |
 | Animations | 5,855 selectable clips with editable keyframes |
 
-- **Hand equipment** · In Object Mode, select a character and an item together. Choose a hand in the Asset browser. Each hand has its own attachment checkbox and keyframe diamond. Clear the checkbox to release the item in place. Check it again to pick it up.
+- **Hand equipment** · In Object Mode, select a character and an item together. Choose a hand under **Rig controls → Equipment**. Each hand has its own attachment checkbox and keyframe diamond. Clear the checkbox to release the item in place. Check it again to pick it up.
 - **Item placement** · Browse full item names and clearer previews. New drops sit on the ground with their own orientation. Weapons and doors keep their original pivots. Other objects rotate around their centers.
 - **Posing** · Use the FK and IK buttons to switch while matching the pose. Foot controls fit each boot or claw individually. Shoulder controls start visible on supported rigs. P92's tail starts in FK with four rotation rings. Switch to IK for a movable tip.
 - **Physics** · Adjust hair, tail or clothing motion in Rig controls. Each slider starts at 0% and reaches full motion at 100%. Use the keyframe controls to animate strength and collision independently.
+- **Original animation** · Choose **Remove original hair keyframes** or **Remove original clothing keyframes** to clear matching game rotations from the active clip. Each button asks for confirmation. Physics, collision and other bones keep their keyframes.
 - **Body contact** · Enable **Hair collision** or **Clothing collision** under its strength slider to reduce clipping against the character’s body. No baking is needed. Tight bends and attachment seams can still intersect.
 - **Guardian boots** · P52, P54 and P55 use the matching boot material from P50 on their shins. Select **Rig controls → Restore original shins** for the game materials, or **Use Guardian boots** to reapply the correction.
 - **Animation** · Search by actor, clip ID or motion type. Clear **Selected character only** to transfer a clip using shared bones. Use **Restore pose** to return to the previous action and rig settings.
@@ -58,6 +59,6 @@ This repository provides the add-on, custom rig controls, binding instructions a
 
 Run `python package.py` from the repository root with Python 3.10 or later. The script packages only the listed add-on files. GitHub's automatic source archives have a different folder structure.
 
-Use two-part release numbers for updates. For 1.2, the Git tag is `v1.2` and the package is `Dark-Earth-Studio-1.2.zip`. Keep `(1, 2, 0)` in Blender's add-on metadata so earlier updaters can verify the package.
+Use two-part release numbers for updates. For 1.3, the Git tag is `v1.3` and the package is `Dark-Earth-Studio-1.3.zip`. Keep `(1, 3, 0)` in Blender's add-on metadata so earlier updaters can verify the package.
 
 Dark Earth Studio is an unofficial fan project. Dark Earth and its assets belong to their respective owners.

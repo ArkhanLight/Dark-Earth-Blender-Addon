@@ -9,8 +9,8 @@ import bpy
 from mathutils import Vector
 
 TAG = 'DE body contact'
-SOLVER = 'Contact solver 1'
-HAIR_SOLVER = 'Hair contact 2'
+SOLVER = 'Contact solver 2'
+HAIR_SOLVER = 'Hair contact 3'
 # A small inward rest angle closes the authored gap behind these collars.
 # Only the collision modifier receives this adjustment.
 SETTLE = {'P00':2., 'P01':9., 'P02':11.}
@@ -73,15 +73,39 @@ class _Graph:
         self.node('NodeGroupOutput', {'Mesh':mesh})
 
 
+def _probe(g, body, pos, out, clearance, width):
+    """Measure contact with a narrow ellipsoid along the outward axis.
+
+    A ray can jump between two faces at a shoulder or knee. Measure nearest
+    distance in a compressed copy instead. On a flat surface the depth is
+    unchanged, and near an edge the response rolls off continuously.
+    """
+    reach = .48
+
+    def compress(point):
+        axial = g.vector('DOT_PRODUCT', point, out)
+        return g.vector('ADD', point, g.vector('SCALE', out, g.math('MULTIPLY', axial, width - 1.)))
+
+    surface = g.node('GeometryNodeSetPosition', {'Geometry':body, 'Position':compress(pos)}).outputs[0]
+    shift = g.vector('SCALE', out, reach * width)
+
+    def depth(point):
+        origin = g.vector('ADD', compress(point), shift)
+        nearest = g.node('GeometryNodeProximity', {'Geometry':surface, 'Sample Position':origin},
+                         target_element='FACES')
+        gap = g.math('DIVIDE', nearest.outputs['Distance'], width)
+        return g.math('SUBTRACT', reach + clearance, gap), nearest.outputs['Is Valid']
+
+    return depth
+
+
 def _hair_angle(g, body, samples, pos, pivot, out, down, limit):
     """Estimate a rigid swing, then measure again along the rotated arc."""
     axis = g.vector('CROSS_PRODUCT', down, out)
+    probe = _probe(g, body, pos, out, .003, .075)
 
     def correction(point):
-        origin = g.vector('ADD', point, g.vector('SCALE', out, .85))
-        ray = g.node('GeometryNodeRaycast', {'Target Geometry':body, 'Source Position':origin,
-                     'Ray Direction':g.vector('SCALE', out, -1.), 'Ray Length':1.})
-        depth = g.math('SUBTRACT', .853, ray.outputs['Hit Distance'])
+        depth, valid = probe(point)
         offset = g.vector('SUBTRACT', point, pivot)
         reach = g.vector('DOT_PRODUCT', offset, down)
         inward = g.vector('DOT_PRODUCT', offset, g.vector('SCALE', out, -1.))
@@ -92,7 +116,7 @@ def _hair_angle(g, body, samples, pos, pivot, out, down, limit):
                       'To Min':.18, 'To Max':0.}, interpolation_type='SMOOTHERSTEP').outputs[0]
         angle = g.math('ARCTAN2', g.math('SUBTRACT', depth, seam), g.math('MAXIMUM', reach, .065))
         return g.node('GeometryNodeAttributeStatistic', {'Geometry':samples,
-                      'Selection':ray.outputs['Is Hit'], 'Attribute':angle}, domain='POINT').outputs['Max']
+                      'Selection':valid, 'Attribute':angle}, domain='POINT').outputs['Max']
 
     first = g.math('MINIMUM', limit, g.math('MAXIMUM', 0., correction(pos)))
     trial = g.node('ShaderNodeVectorRotate', {'Vector':pos, 'Center':pivot, 'Axis':axis,
@@ -111,10 +135,7 @@ def _hair_angle(g, body, samples, pos, pivot, out, down, limit):
 def _cloth_angle(g, body, samples, pos, pivot, out, down, limit):
     # Probe from the intended side of the character. A nearest-surface
     # query alone can put a fast-moving strip on the far side of the body.
-    origin = g.vector('ADD', pos, g.vector('SCALE', out, .85))
-    ray = g.node('GeometryNodeRaycast', {'Target Geometry':body, 'Source Position':origin,
-                 'Ray Direction':g.vector('SCALE', out, -1.), 'Ray Length':.856})
-    depth = g.math('SUBTRACT', .856, ray.outputs['Hit Distance'])
+    depth, valid = _probe(g, body, pos, out, .006, .10)(pos)
     reach = g.vector('DOT_PRODUCT', g.vector('SUBTRACT', pos, pivot), down)
     # Fade out the response at the sewn-in edge. The original meshes
     # overlap here even at rest. A hard threshold would pop on a head turn.
@@ -126,7 +147,7 @@ def _cloth_angle(g, body, samples, pos, pivot, out, down, limit):
     weight = g.node('ShaderNodeMapRange', {'Value':span, 'From Min':.025, 'From Max':.056,
                     'To Min':0., 'To Max':1.}, interpolation_type='SMOOTHERSTEP').outputs[0]
     turn = g.math('MULTIPLY', weight, g.math('ARCTAN2', depth, g.math('MAXIMUM', reach, .075)))
-    peak = g.node('GeometryNodeAttributeStatistic', {'Geometry':samples, 'Selection':ray.outputs['Is Hit'],
+    peak = g.node('GeometryNodeAttributeStatistic', {'Geometry':samples, 'Selection':valid,
                   'Attribute':turn}, domain='POINT').outputs['Max']
     # A high kick moves the knee up as well as forward. The probe only
     # measures forward travel, so give steep contacts a little more lift.
@@ -150,7 +171,7 @@ def _solver(clothing):
     # The panels can have as few as five vertices. Include interior samples
     # to catch a moving knee or shoulder between their outer corners.
     patch = g.separate(mesh, strip)
-    samples = g.node('GeometryNodeSubdivideMesh', {'Mesh':patch, 'Level':3}).outputs[0]
+    samples = g.node('GeometryNodeSubdivideMesh', {'Mesh':patch, 'Level':2}).outputs[0]
     solve = _cloth_angle if clothing else _hair_angle
     angle = solve(g, body, samples, pos, pivot, out, down, limit)
     axis = g.vector('CROSS_PRODUCT', down, out)
@@ -168,12 +189,17 @@ def _strips(bones):
         yield root, [p.name for p in bones if p == root or root in p.parent_recursive]
 
 
+def _side_lock(root):
+    return (root.id_data.get('Asset ID') in ('P12','P13') and
+            root.name in ('Accessory.2','Accessory.3'))
+
+
 def _orientation(root, clothing):
     """Choose the outside of each piece in its supporting bone's rest frame."""
     base = root.parent
     if not clothing:
         # Kalhi's two short locks sit on either side of her face.
-        if root.id_data.get('Asset ID') in ('P12','P13') and root.name in ('Accessory.2','Accessory.3'):
+        if _side_lock(root):
             return (1 if root.bone.head_local.x > 0 else -1, 0, 0), 35
         return (0,1,0), 70
     if base.name.startswith('Forearm.'):
@@ -190,6 +216,7 @@ def _build(tree, skin, bones, clothing):
     mesh = g.inputs['Mesh']
     names = [name for name in (LOWER if clothing else UPPER) if name in skin.vertex_groups]
     body = g.separate(mesh, g.mask(names))
+    face = None
     solver = _solver(clothing)
     poses = {}
 
@@ -237,11 +264,37 @@ def _build(tree, skin, bones, clothing):
                              'Angle':-radians(settle)}, rotation_type='AXIS_ANGLE').outputs[0]
             mesh = g.node('GeometryNodeSetPosition', {'Geometry':mesh, 'Selection':g.mask(group),
                           'Position':settled}).outputs[0]
-        mesh = g.node('GeometryNodeGroup', {'Mesh':mesh, 'Body':body, 'Strip':g.mask(group),
+        target = body
+        if not clothing and _side_lock(root):
+            # A raised arm can pass in front of a short lock. Projecting
+            # that arm onto the face would flip the lock away from the head.
+            if face is None:
+                face = g.separate(g.inputs['Mesh'], g.mask(('Head', 'Neck')))
+            target = face
+        mesh = g.node('GeometryNodeGroup', {'Mesh':mesh, 'Body':target, 'Strip':g.mask(group),
                       'Pivot':pivot, 'Outward':out, 'Down':down,
                       'Limit':radians(cap)}, node_tree=solver, label=root.name).outputs[0]
     g.finish(mesh)
     return armature.identifier
+
+
+def upgrade(rig, get_parts):
+    """Keep the original modifier, stack position and visibility on older rigs."""
+    skin = rig.get('DE skin')
+    if not skin or not skin.is_editable:
+        return
+    for mod in skin.modifiers:
+        if mod.type != 'NODES' or not mod.node_group:
+            continue
+        kind = mod.node_group.get(TAG)
+        if kind not in ('Hair', 'Clothing'):
+            continue
+        cloth = kind == 'Clothing'
+        if mod.node_group.get('solver') == (SOLVER if cloth else HAIR_SOLVER):
+            continue
+        bones = get_parts(rig, cloth)
+        if bones:
+            _install(rig, skin, bones, cloth, mod.show_viewport, mod)
 
 
 def sync(rig, bones, clothing, active, animated=False):
@@ -251,38 +304,48 @@ def sync(rig, bones, clothing, active, animated=False):
     kind = 'Clothing' if clothing else 'Hair'
     mod = next((m for m in skin.modifiers if m.type == 'NODES' and m.node_group
                 and m.node_group.get(TAG) == kind), None)
-    stale = mod and not clothing and mod.node_group.get('solver') != HAIR_SOLVER
+    stale = mod and mod.node_group.get('solver') != (SOLVER if clothing else HAIR_SOLVER)
     # Keep one node tree while scrubbing. Rebuilding the graph on every
     # switch can stall playback and change the order of the two modifiers.
-    if (not active and not animated) or not bones or stale:
+    if (not active and not animated) or not bones:
         if mod:
             tree = mod.node_group
             skin.modifiers.remove(mod)
             if tree.users == 0:
                 bpy.data.node_groups.remove(tree)
-            mod = None
-        if (not active and not animated) or not bones:
-            return
+        return
+    if stale:
+        _install(rig, skin, bones, clothing, active, mod)
     if mod:
         if mod.show_viewport != active:
             mod.show_viewport = active
         if mod.show_render != active:
             mod.show_render = active
         return
+    _install(rig, skin, bones, clothing, active)
+
+
+def _install(rig, skin, bones, clothing, active, mod=None):
+    kind = 'Clothing' if clothing else 'Hair'
     name = 'DE · ' + kind + ' collision'
+    old = mod.node_group if mod else None
     tree = bpy.data.node_groups.new(name, 'GeometryNodeTree')
     tree[TAG] = kind
     tree['solver'] = SOLVER if clothing else HAIR_SOLVER
     try:
         socket = _build(tree, skin, bones, clothing)
-        mod = skin.modifiers.new(name, 'NODES')
+        if not mod:
+            mod = skin.modifiers.new(name, 'NODES')
         mod.node_group = tree
         getattr(mod.properties.inputs, socket).value = rig
-        mod.show_expanded = False
-        mod.show_viewport = mod.show_render = active
+        if not old:
+            mod.show_expanded = False
+            mod.show_viewport = mod.show_render = active
         skin.update_tag()
     except Exception:
-        if mod:
+        if old:
+            mod.node_group = old
+        elif mod:
             skin.modifiers.remove(mod)
         bpy.data.node_groups.remove(tree)
         raise

@@ -517,6 +517,7 @@ def draw(layout, context):
         return
     sockets = {s: socket(actor, s) for s in SIDES}
     name = actor.name.split('  ·  ', 1)[-1].split(' · ', 1)[0]
+    layout.separator()
     layout.label(text='Equipment  ·  ' + name, icon='ARMATURE_DATA')
     if item:
         layout.label(text=item.name, icon='OBJECT_DATA')
@@ -554,7 +555,6 @@ def draw(layout, context):
     if hands and all(sockets.values()):
         label = 'Swap hands' if len(hands) == 2 else 'Switch hands'
         layout.operator('de.equipment', text=label, icon='ARROW_LEFTRIGHT').action = 'MOVE'
-    layout.separator()
 
 
 def register():

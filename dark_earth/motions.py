@@ -146,6 +146,13 @@ def restore(r,sc):
             sc.frame_start,sc.frame_end,frame=old['range'];sc.frame_set(frame)
         del r['DE fitted range']
     sc.frame_set(sc.frame_current)
+def _local_rotation(q, bind, previous):
+    local = bind.inverted() @ q @ bind
+    if previous is not None and local.dot(previous) < 0:
+        local.negate()
+    return local
+
+
 def apply(r,sc,row,fit=True,floor=True):
     # Swimming has no floor contact. Never bake fin or tail travel into
     # the pelvis, even when retargeting from a different archive.
@@ -174,6 +181,8 @@ def apply(r,sc,row,fit=True,floor=True):
     for p in posed(r):
         p.matrix_basis=Matrix.Identity(4)
     start=1 if fit else sc.frame_current
+    action['CAN start']=start
+    action['CAN fps']=fps
     bind={}
     for n in use:
         p=r.pose.bones[n];p.rotation_mode='QUATERNION'
@@ -199,8 +208,7 @@ def apply(r,sc,row,fit=True,floor=True):
         for n,i in use.items():
             p=r.pose.bones[n]
             q=rotation(sample,i)
-            local=bind[n].inverted()@q@bind[n]
-            if n in prev and local.dot(prev[n])<0:local.negate()
+            local=_local_rotation(q, bind[n], prev.get(n))
             prev[n]=local
             p.rotation_quaternion=local
             p.keyframe_insert(data_path='rotation_quaternion',frame=f,group=n)
@@ -229,3 +237,35 @@ def apply(r,sc,row,fit=True,floor=True):
         r['DE fitted range']=[start,end]
     r.update_tag();sc.frame_set(start)
     return action
+
+
+def original_rotations(rig, bones, scene):
+    """Reconstruct only the imported tracks to distinguish them from edits."""
+    ad = rig.animation_data
+    action = ad.action
+    source = (action['CAN source'][:-4], action['Clip'])
+    row = next(r for r in CLIPS if tuple(r[:2]) == source)
+    fps = action.get('CAN fps', scene.render.fps / scene.render.fps_base)
+    start = action.get('CAN start')
+    if start is None:  # Older actions store no playback settings.
+        bag = action.layers[0].strips[0].channelbag(ad.action_slot)
+        base = bag.fcurves.find(rig.pose.bones['Pelvis'].path_from_id('rotation_quaternion'))
+        if not base or not base.keyframe_points:
+            return {}
+        start = base.keyframe_points[0].co.x
+    channels = mapping(rig)
+    frames = list(samples(row, fps))
+    result = {}
+    for bone in bones:
+        if bone.name not in channels:
+            continue
+        bind = bone.bone.matrix_local.to_quaternion()
+        track = {}
+        prev = None
+        for offset, sample in frames:
+            local = _local_rotation(rotation(sample, channels[bone.name]), bind, prev)
+            # Blender stores key coordinates in single precision.
+            frame = struct.unpack('f', struct.pack('f', start + offset))[0]
+            track[frame] = prev = local
+        result[bone.path_from_id('rotation_quaternion')] = track
+    return result

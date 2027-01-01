@@ -1,9 +1,9 @@
-DARK EARTH STUDIO 1.2  /    BLENDER 5.3
+DARK EARTH STUDIO 1.3  /    BLENDER 5.3
 ============================================
 
 FIRST USE
 In Blender 5.3, open Edit > Preferences > Add-ons. Use the menu at the
-top right and choose Install from Disk. Select Dark-Earth-Studio-1.2.zip
+top right and choose Install from Disk. Select Dark-Earth-Studio-1.3.zip
 without extracting it and enable Dark Earth Studio.
 
 In Object Mode, press N in the 3D Viewport and open Dark Earth Studio. Click
@@ -69,7 +69,7 @@ Preview shows the shaders themselves.
 
 HAND EQUIPMENT
 In Object Mode, select a character's mesh or rig and Shift-click one item
-from Dark Earth Studio. Either selection order works. In the Asset browser,
+from Dark Earth Studio. Either selection order works. Under Rig controls → Equipment,
 choose Equip to left hand or Equip to right hand. To fill the other hand, keep
 the character selected and Shift-click a second item.
 
@@ -206,6 +206,16 @@ for P92's tail. Switching to IK gives the tail target priority.
 Drag or turn the character and the articulated parts trail the movement,
 then settle. During playback the effect samples the active Action, so
 scrubbing to the same frame repeats the motion.
+
+Physics leaves the game animation in place. To let physics take over
+the movement of one part, select a character with a game clip and open
+Rig controls. Choose Remove original hair keyframes or
+Remove original clothing keyframes and confirm.
+Only bone rotations matching the original clip in the active action are
+cleared. Added poses, changed rotations, physics and collision keys stay.
+The add-on compares the keys to your local game library. If another
+character shares this action, the selected rig gets its own copy.
+Press Ctrl+Z to undo, or play the game clip again to start fresh.
 
 Enable Hair collision or Clothing collision below the corresponding
 slider to reduce clipping. Both start off and work independently of

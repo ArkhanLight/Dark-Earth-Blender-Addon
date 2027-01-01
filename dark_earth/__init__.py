@@ -1,5 +1,5 @@
 bl_info = {"name":"Dark Earth Studio", "author":"ArkhanLight",
-           "version":(1,2,0), "blender":(5,3,0), "category":"Animation",
+           "version":(1,3,0), "blender":(5,3,0), "category":"Animation",
            "description":"Browse and drop packed assets, pose the cast, and import CAN motion",
            "location":"3D View > Sidebar > Dark Earth Studio"}
 import bpy
@@ -528,7 +528,6 @@ class DE_PT_assets(bpy.types.Panel):
         if not setup.current or setup.job or setup.show_settings:
             setup.draw(layout)
             return
-        equipment.draw(layout, c)
         cat=st.category
         col=layout.column(align=True)
         for group in ('CI','TB'):
